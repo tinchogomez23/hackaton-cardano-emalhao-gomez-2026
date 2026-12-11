@@ -101,3 +101,21 @@ Then run `/cardano-context` to persist Cardano directives into this project. (Ot
 - **`blueprint/plutus.json` is a build artifact**, not source. It won't exist until an on-chain build has run; regenerate it with `just build` rather than editing it by hand.
 - **Keep the interface contract intact.** If you add or swap a component, make it read/write the same `blueprint/` and `.env` keys — that's what keeps the stack composable without per-pair glue.
 - **Don't add a top-level `dev` target** or make one component import another's source. Cross-component coupling belongs in the contract, not the code.
+
+## Team Workflow & Code Conventions
+
+### Active protocol & naming
+- This repository implements **ChronoStream** (see [`spec/stream_payroll.md`](spec/stream_payroll.md)), replacing the `giftcard` template.
+- **Brand name is provisional:** the product name is subject to change. Use it as little as possible and keep it strictly in user-facing copy (README, spec title, frontend UI). Never hardcode the brand name in code identifiers, validator names, types, or module/directory paths—use neutral technical names such as `stream_payroll` instead.
+- Always read `spec/stream_payroll.md` before modifying validators or transactions, and keep the spec updated in the same commit when behavior changes.
+- All code, comments, specs, commit messages, and documentation in the repository must be written in **English**.
+
+### Branches & commits
+- Work on one branch per layer (`feat/on-chain`, `feat/off-chain`, `feat/frontend`, `fix/*`) instead of developing directly on `main`.
+- Prefer small, atomic commits using Conventional Commits (`feat(...)`, `fix(...)`, `docs(...)`, `test(...)`, `chore(...)`).
+- Ensure the relevant `just` checks pass before merging a branch into `main` (`just test-on-chain`, `just test-off-chain`, and full `just test` before final merges).
+
+### Modularity
+- **On-chain (`on-chain/`):** Keep files in `validators/` as thin wrappers. Place types, pure helpers, validation logic, and tests in small, focused modules under `on-chain/lib/stream_payroll/` (`types.ak`, `utils.ak`, `mint.ak`, `spend.ak`, `*.test.ak`). Compose `contracts-library-aiken` (`authorization`, `vesting/linear`) rather than reimplementing primitives.
+- **Off-chain (`off-chain/`):** Separate concerns into small modules under `off-chain/src/` (`types.ts`, `blueprint.ts`, `queries.ts`, `transactions.ts`, plus unit and devnet integration tests).
+- **Frontend (`frontend/`):** Keep UI views modular, delegate transaction building to `off-chain/`, target `preprod` via `just frontend`, and keep `.env.example` up to date.
