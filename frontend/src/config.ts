@@ -26,7 +26,7 @@ export const NETWORK_ID: 0 | 1 = NETWORK === "mainnet" ? 1 : 0;
 export const TREASURY_ADDRESS = (
   import.meta.env.TREASURY_ADDRESS ??
   import.meta.env.VITE_TREASURY_ADDRESS ??
-  "addr_test1vz3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygq7y4z08"
+  "addr_test1vqenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvc9myyf9"
 ).trim();
 
 const parsedBps = Number(
@@ -71,7 +71,12 @@ export function getProtocolParams(): StreamParams {
 
 export function getProtocolScripts() {
   if (!hasBundledBlueprint()) return null;
-  return deriveStreamPayrollScripts(getProtocolParams(), NETWORK);
+  try {
+    return deriveStreamPayrollScripts(getProtocolParams(), NETWORK);
+  } catch (err) {
+    console.error("Failed to derive protocol scripts:", err);
+    return null;
+  }
 }
 
 export function explorerTxUrl(txHash: string): string {
