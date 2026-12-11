@@ -21,5 +21,4 @@ against: if the code and the spec disagree, one of them is wrong.
 
 ## Documents
 
-- [`giftcard.md`](giftcard.md): the gift-card example protocol shipped with the
-  generated project. Replace it with your own protocol's spec.
+- [`stream_payroll.md`](stream_payroll.md): **ChronoStream** — continuous on-chain payroll & vesting protocol with fair mid-stream cancellation and on-chain protocol fees.
