@@ -4,20 +4,11 @@ import { config as loadDotenv } from "dotenv";
 import { MeshWallet, YaciProvider } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
-import { GiftCardContract, hasBundledBlueprint } from "./contract.js";
+import { hasBundledBlueprint } from "./blueprint.js";
 import { resolveNetwork } from "./node.js";
-
-// End-to-end integration test: a full mint→lock→redeem round-trip against a
-// real local devnet (Yaci DevKit). It is gated so it runs ONLY when a devnet is
-// available and the on-chain blueprint has been built:
-//
-//   • INDEXER_URL — written to ../.env by `just -f test/Justfile dev`, or
-//     exported by the testing component's ephemeral `just test`.
-//   • a bundled blueprint — produced by the on-chain `just build`.
-//
-// Otherwise it skips, so `just test` stays green with no devnet. This file ends
-// in `.test.ts`, so it is excluded from the library build (tsconfig) and never
-// reaches the importable package — only the unit-tested `contract.ts` does.
+import { utxoAssetQuantity } from "./queries.js";
+import { StreamPayrollContract } from "./transactions.js";
+import { addressToCredential } from "./types.js";
 
 for (const path of ["../.env", ".env.local", ".env"]) {
   if (existsSync(path)) loadDotenv({ path, override: false });
@@ -27,16 +18,11 @@ const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
 const adminUrl = (process.env.YACI_ADMIN_URL ?? "http://localhost:10000").trim();
 const canRun = indexerUrl !== "" && hasBundledBlueprint();
 
-// When set (by the end-to-end CI smoke test), a skip is a failure — but only
-// once a devnet is actually live (INDEXER_URL set). The top-level `just test`
-// also runs this suite standalone with no devnet (blank INDEXER_URL) before the
-// devnet phase; that skip is expected and must stay green. So strict mode fails
-// only when the devnet is up yet the round-trip still can't run (e.g. the
-// on-chain blueprint wasn't bundled) — a real, actionable breakage.
-const requireDevnet = (process.env.CARDANO_INIT_REQUIRE_DEVNET ?? "").trim() !== "";
+const requireDevnet =
+  (process.env.CARDANO_INIT_REQUIRE_DEVNET ?? "").trim() !== "";
 
 if (requireDevnet && indexerUrl !== "" && !hasBundledBlueprint()) {
-  describe("GiftCard round-trip on a Yaci devnet", () => {
+  describe("stream_payroll E2E on Yaci devnet", () => {
     it("must run under CARDANO_INIT_REQUIRE_DEVNET (devnet is live)", () => {
       throw new Error(
         "Devnet is live but no bundled blueprint — build the on-chain component first.",
@@ -47,7 +33,6 @@ if (requireDevnet && indexerUrl !== "" && !hasBundledBlueprint()) {
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Poll `fn` until `ok(result)` or we run out of tries. */
 async function poll<T>(
   fn: () => Promise<T>,
   ok: (v: T) => boolean,
@@ -60,13 +45,9 @@ async function poll<T>(
     if (ok(last)) return last;
     await wait(ms);
   }
-  throw new Error("timed out waiting for the devnet to reach the expected state");
+  throw new Error("timed out waiting for devnet state");
 }
 
-/**
- * Wait until a submitted tx is on-chain (its outputs are queryable). The
- * indexer returns 404 for a not-yet-included tx, so tolerate errors and retry.
- */
 async function confirmed(
   provider: YaciProvider,
   txHash: string,
@@ -78,67 +59,231 @@ async function confirmed(
       const utxos = await provider.fetchUTxOs(txHash);
       if (utxos.length > 0) return;
     } catch {
-      // not indexed yet — keep waiting
+      // not indexed yet
     }
     await wait(ms);
   }
   throw new Error(`tx ${txHash} was not confirmed on the devnet in time`);
 }
 
-(canRun ? describe : describe.skip)("GiftCard round-trip on a Yaci devnet", () => {
-  it("mints + locks a gift card, then redeems it", async () => {
-    const provider = new YaciProvider(indexerUrl, adminUrl);
+async function createFundedWallet(
+  provider: YaciProvider,
+  topupAda: string[],
+): Promise<{ wallet: MeshWallet; address: string }> {
+  const brewed = MeshWallet.brew();
+  const words = Array.isArray(brewed) ? brewed : String(brewed).split(" ");
+  const wallet = new MeshWallet({
+    networkId: 0,
+    fetcher: provider,
+    submitter: provider,
+    key: { type: "mnemonic", words },
+  });
+  await wallet.init();
+  const address = await wallet.getChangeAddress();
 
-    // A fresh throwaway wallet — no seed phrase needed, the devnet faucet funds
-    // it. (brew() returns the mnemonic words; tolerate string or string[].)
-    const brewed = MeshWallet.brew();
-    const words = Array.isArray(brewed) ? brewed : String(brewed).split(" ");
-    const wallet = new MeshWallet({
-      networkId: 0,
-      fetcher: provider,
-      submitter: provider,
-      key: { type: "mnemonic", words },
-    });
-    await wallet.init();
-    const address = await wallet.getChangeAddress();
-
-    // Fund from the faucet: a small UTxO usable as collateral + a large one to
-    // spend. NOTE: Yaci's topup amount is in ADA, not lovelace. Wait until both
-    // UTxOs are indexed before building a transaction.
-    await provider.addressTopup(address, "10"); // 10 ADA (collateral)
-    await provider.addressTopup(address, "10000"); // 10,000 ADA (funds)
+  for (const amount of topupAda) {
+    await provider.addressTopup(address, amount);
+  }
+  if (topupAda.length > 0) {
     await poll(
       () => provider.fetchAddressUTxOs(address),
-      (utxos) => utxos.length >= 2,
+      (utxos) => utxos.length >= topupAda.length,
     );
+  }
+  return { wallet, address };
+}
 
-    const network = await resolveNetwork(
-      {
-        network: "preview",
+async function totalLovelace(
+  provider: YaciProvider,
+  address: string,
+): Promise<bigint> {
+  const utxos = await provider.fetchAddressUTxOs(address);
+  return utxos.reduce((sum, u) => sum + utxoAssetQuantity(u, "lovelace"), 0n);
+}
+
+async function devnetNowMs(provider: YaciProvider): Promise<number> {
+  const block = await provider.get("blocks/latest");
+  return Number(block.time) * 1000;
+}
+
+(canRun ? describe : describe.skip)("stream_payroll E2E on Yaci devnet", () => {
+  it(
+    "creates a stream with 1% treasury fee, executes a partial claim, then closes on final claim",
+    async () => {
+      const provider = new YaciProvider(indexerUrl, adminUrl);
+      const employer = await createFundedWallet(provider, ["10", "5000"]);
+      const beneficiary = await createFundedWallet(provider, ["10", "500"]);
+      const treasury = await createFundedWallet(provider, []);
+
+      const network = await resolveNetwork(
+        {
+          network: "preprod",
+          provider: { kind: "yaci", url: indexerUrl, adminUrl },
+        },
+        provider,
+      );
+
+      const params = {
+        treasury: addressToCredential(treasury.address),
+        feeBps: 100, // 1%
+      };
+
+      const employerContract = new StreamPayrollContract({
+        provider,
+        network,
+        wallet: employer.wallet,
+        params,
+        treasuryAddress: treasury.address,
         networkId: 0,
-        provider: { kind: "yaci", url: indexerUrl, adminUrl },
-        mnemonic: words,
-      },
-      provider,
-    );
-    const contract = new GiftCardContract({ provider, network, wallet });
+      });
 
-    // Create: mint a unique token and lock 5 ADA at the redeem script address.
-    const create = await contract.createGiftCard("IntegrationGift", {
-      lovelace: 5_000_000n,
-    });
-    await create.sign();
-    await create.submit();
-    await confirmed(provider, create.txHash);
+      const beneficiaryContract = new StreamPayrollContract({
+        provider,
+        network,
+        wallet: beneficiary.wallet,
+        params,
+        treasuryAddress: treasury.address,
+        networkId: 0,
+      });
 
-    const giftUtxo = await contract.getGiftCardUtxo(create.txHash);
-    expect(giftUtxo, "the create tx should produce a gift-card UTxO").toBeDefined();
+      const now = await devnetNowMs(provider);
+      // 200 ADA stream over [now - 60s, now + 18s]: already ~75% vested on creation,
+      // and reaches 100% shortly after the partial claim.
+      const totalAmount = 200_000_000n;
+      const startTime = now - 60_000;
+      const endTime = now + 18_000;
 
-    // Redeem: burn the token and release the locked assets back to the wallet.
-    const redeem = await contract.redeemGiftCard(giftUtxo!);
-    await redeem.sign();
-    await redeem.submit();
-    await confirmed(provider, redeem.txHash);
-    expect(redeem.txHash).toMatch(/^[0-9a-f]{64}$/);
-  }, 180_000);
+      // 1. Create stream (mints receipt NFT + pays 2 ADA protocol fee to treasury).
+      const { tx: createTx, fee } = await employerContract.createStream({
+        beneficiaryAddress: beneficiary.address,
+        totalAmount,
+        startTime,
+        endTime,
+      });
+      expect(fee).toBe(2_000_000n);
+      await createTx.sign();
+      await createTx.submit();
+      await confirmed(provider, createTx.txHash);
+
+      const treasuryBalance = await totalLovelace(provider, treasury.address);
+      expect(treasuryBalance).toBeGreaterThanOrEqual(2_000_000n);
+
+      const created = await employerContract.getStreamUtxoByTxHash(
+        createTx.txHash,
+      );
+      expect(created, "created stream UTxO should be indexed").toBeDefined();
+
+      // 2. Partial claim (before endTime).
+      const claimNow = await devnetNowMs(provider);
+      const partialTx = await beneficiaryContract.claimStream(created!.utxo, {
+        nowMs: claimNow,
+      });
+      await partialTx.sign();
+      await partialTx.submit();
+      await confirmed(provider, partialTx.txHash);
+
+      const continued = await beneficiaryContract.getStreamUtxoByTxHash(
+        partialTx.txHash,
+      );
+      expect(continued, "partial claim must leave a continuing stream UTxO").toBeDefined();
+      expect(continued!.view.currentBalance).toBeLessThan(totalAmount);
+
+      // 3. Wait until chain time passes endTime + 12s (so fromMs >= endTime), then final claim.
+      await poll(
+        () => devnetNowMs(provider),
+        (t) => t >= endTime + 12_000,
+        45,
+        1000,
+      );
+
+      const finalNow = await devnetNowMs(provider);
+      const finalTx = await beneficiaryContract.claimStream(continued!.utxo, {
+        nowMs: finalNow,
+      });
+      await finalTx.sign();
+      await finalTx.submit();
+      await confirmed(provider, finalTx.txHash);
+
+      const afterFinal = await beneficiaryContract.getStreamUtxoByTxHash(
+        finalTx.txHash,
+      );
+      expect(afterFinal).toBeUndefined();
+    },
+    180_000,
+  );
+
+  it(
+    "cancels an active stream mid-way with an atomic fair split to beneficiary and employer",
+    async () => {
+      const provider = new YaciProvider(indexerUrl, adminUrl);
+      const employer = await createFundedWallet(provider, ["10", "5000"]);
+      const beneficiary = await createFundedWallet(provider, ["10"]);
+      const treasury = await createFundedWallet(provider, []);
+
+      const network = await resolveNetwork(
+        {
+          network: "preprod",
+          provider: { kind: "yaci", url: indexerUrl, adminUrl },
+        },
+        provider,
+      );
+
+      const params = {
+        treasury: addressToCredential(treasury.address),
+        feeBps: 100,
+      };
+
+      const employerContract = new StreamPayrollContract({
+        provider,
+        network,
+        wallet: employer.wallet,
+        params,
+        treasuryAddress: treasury.address,
+        networkId: 0,
+      });
+
+      const now = await devnetNowMs(provider);
+      // 200 ADA stream over [now - 60s, now + 300s]: cancel upper_bound (~now + 120s)
+      // sits at ~50%, so both beneficiary payout and employer refund are non-zero.
+      const totalAmount = 200_000_000n;
+      const { tx: createTx } = await employerContract.createStream({
+        beneficiaryAddress: beneficiary.address,
+        totalAmount,
+        startTime: now - 60_000,
+        endTime: now + 300_000,
+      });
+      await createTx.sign();
+      await createTx.submit();
+      await confirmed(provider, createTx.txHash);
+
+      const created = await employerContract.getStreamUtxoByTxHash(
+        createTx.txHash,
+      );
+      expect(created).toBeDefined();
+
+      const benBefore = await totalLovelace(provider, beneficiary.address);
+
+      const cancelNow = await devnetNowMs(provider);
+      const cancelTx = await employerContract.cancelStream(created!.utxo, {
+        nowMs: cancelNow,
+        beneficiaryAddress: beneficiary.address,
+      });
+      await cancelTx.sign();
+      await cancelTx.submit();
+      await confirmed(provider, cancelTx.txHash);
+
+      const benAfter = await totalLovelace(provider, beneficiary.address);
+      // Beneficiary must receive the accrued portion (~100 ADA), strictly > 0 and < 200 ADA.
+      const payout = benAfter - benBefore;
+      expect(payout).toBeGreaterThan(50_000_000n);
+      expect(payout).toBeLessThan(totalAmount);
+
+      // Stream must be closed and receipt NFT burned.
+      const afterCancel = await employerContract.getStreamUtxoByTxHash(
+        cancelTx.txHash,
+      );
+      expect(afterCancel).toBeUndefined();
+    },
+    180_000,
+  );
 });
