@@ -40,6 +40,12 @@ export const DEMETER_API_KEY = (
   ""
 ).trim();
 
+export const DEMETER_ENDPOINT = (
+  import.meta.env.DEMETER_ENDPOINT ??
+  import.meta.env.VITE_DEMETER_ENDPOINT ??
+  `https://cardano-${NETWORK}.blockfrost-m1.dmtr.host`
+).trim();
+
 export const BLOCKFROST_PROJECT_ID = (
   import.meta.env.BLOCKFROST_PROJECT_ID ??
   import.meta.env.VITE_BLOCKFROST_PROJECT_ID ??
@@ -50,11 +56,19 @@ export function hasProviderKey(): boolean {
   return DEMETER_API_KEY.length > 0 || BLOCKFROST_PROJECT_ID.length > 0;
 }
 
+/** Build a Demeter host-authenticated Blockfrost URL from endpoint + API key. */
+function buildDemeterUrl(endpoint: string, apiKey: string): string {
+  const parsed = new URL(endpoint);
+  const host = parsed.host.startsWith(`${apiKey}.`)
+    ? parsed.host
+    : `${apiKey}.${parsed.host}`;
+  return `${parsed.protocol}//${host}/api/v0`;
+}
+
 /** Build a Blockfrost-compatible provider from Demeter or Blockfrost key. */
 export function createBrowserProvider(): BlockfrostProvider | null {
   if (DEMETER_API_KEY) {
-    const url = `https://${DEMETER_API_KEY}.cardano-${NETWORK}.blockfrost-m1.demeter.run/api/v0`;
-    return new BlockfrostProvider(url);
+    return new BlockfrostProvider(buildDemeterUrl(DEMETER_ENDPOINT, DEMETER_API_KEY));
   }
   if (BLOCKFROST_PROJECT_ID) {
     return new BlockfrostProvider(BLOCKFROST_PROJECT_ID);

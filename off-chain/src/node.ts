@@ -15,8 +15,14 @@ import { addressToCredential } from "./types.js";
 const NETWORK_IDS = { preview: 0, preprod: 0, mainnet: 1 } as const;
 export type Network = keyof typeof NETWORK_IDS;
 
-const demeterUrl = (network: Network, apiKey: string) =>
-  `https://${apiKey}.cardano-${network}.blockfrost-m1.demeter.run/api/v0`;
+const demeterUrl = (network: Network, apiKey: string, endpoint?: string) => {
+  const base = (endpoint ?? "").trim() || `https://cardano-${network}.blockfrost-m1.dmtr.host`;
+  const parsed = new URL(base);
+  const host = parsed.host.startsWith(`${apiKey}.`)
+    ? parsed.host
+    : `${apiKey}.${parsed.host}`;
+  return `${parsed.protocol}//${host}/api/v0`;
+};
 
 export type ChainProvider = BlockfrostProvider | YaciProvider;
 
@@ -72,7 +78,11 @@ export function loadEnv(
       missing.push("DEMETER_API_KEY (or start a local devnet: INDEXER_URL)");
     provider = {
       kind: "blockfrost",
-      url: demeterUrl(network in NETWORK_IDS ? network : "preprod", apiKey),
+      url: demeterUrl(
+        network in NETWORK_IDS ? network : "preprod",
+        apiKey,
+        process.env.DEMETER_ENDPOINT,
+      ),
     };
   }
 
