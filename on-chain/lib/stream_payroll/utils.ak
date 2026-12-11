@@ -17,9 +17,14 @@ pub fn derive_stream_id(seed_utxo: OutputReference) -> AssetName {
   seed_utxo |> cbor.serialise |> blake2b_256
 }
 
-/// Compute the protocol fee for a stream of `total_amount` at `fee_bps`.
+/// Compute the protocol fee for a stream of `total_amount` at `fee_bps` using
+/// ceiling division so dust streams cannot round the fee down to zero.
 pub fn calculate_fee(total_amount: Int, fee_bps: Int) -> Int {
-  total_amount * fee_bps / bps_denominator
+  if fee_bps <= 0 || total_amount <= 0 {
+    0
+  } else {
+    ( total_amount * fee_bps + bps_denominator - 1 ) / bps_denominator
+  }
 }
 
 /// Extract a finite lower bound from `validity_range` (used by `Claim` so the

@@ -112,10 +112,11 @@ Uses `contracts_library/vesting/linear.vested_quantity(total_amount, start_time,
 2. **Receipt mint:** `stream_id = blake2b_256(cbor.serialise(seed_utxo))`. The transaction must mint **only** `(own_policy, stream_id, +1)` under `own_policy`.
 3. **Stream output:** Exactly one output to `own_script` carrying `(own_policy, stream_id, 1)`, no `reference_script`, and an inline `StreamDatum` where:
    - `datum.stream_id == stream_id`
+   - `datum.asset_policy != own_policy` (receipt NFT cannot be used as the streamed asset)
    - `datum.total_amount > 0`
    - `datum.start_time < datum.end_time`
    - The output contains at least `datum.total_amount` of `(datum.asset_policy, datum.asset_name)`.
-4. **On-chain protocol fee:** Let `fee = datum.total_amount * params.fee_bps / 10_000`. If `fee > 0`, the total quantity of `(datum.asset_policy, datum.asset_name)` paid to outputs with `address.payment_credential == params.treasury` must be `>= fee`.
+4. **On-chain protocol fee:** Let `fee = ceil(datum.total_amount * params.fee_bps / 10_000)` when `fee_bps > 0` (ceiling division prevents dust-split fee evasion). If `fee > 0`, the total quantity of `(datum.asset_policy, datum.asset_name)` paid to outputs with `address.payment_credential == params.treasury` must be `>= fee`.
 
 #### `mint` — `CloseStream`
 1. **Burn only:** Every minted entry under `own_policy` must have a strictly negative quantity (`< 0`).

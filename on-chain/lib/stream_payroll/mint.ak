@@ -62,7 +62,7 @@ fn validate_create_stream(
   expect datum: StreamDatum = raw_datum
 
   let valid_datum =
-    datum.stream_id == stream_id && datum.total_amount > 0 && datum.start_time < datum.end_time
+    datum.stream_id == stream_id && datum.asset_policy != own_policy && datum.total_amount > 0 && datum.start_time < datum.end_time
 
   let principal_locked =
     assets.quantity_of(
