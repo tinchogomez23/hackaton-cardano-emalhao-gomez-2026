@@ -27,11 +27,14 @@ export function useWallet(): WalletState {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const found = BrowserWallet.getInstalledWallets().map((w) => ({
-      id: w.id,
-      name: w.name,
-      icon: w.icon,
-    }));
+    const seen = new Set<string>();
+    const found: InstalledWallet[] = [];
+    for (const w of BrowserWallet.getInstalledWallets()) {
+      const key = w.name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      found.push({ id: w.id, name: w.name, icon: w.icon });
+    }
     setInstalled(found);
   }, []);
 
