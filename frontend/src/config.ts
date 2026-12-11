@@ -1,0 +1,91 @@
+import { BlockfrostProvider } from "@meshsdk/core";
+import {
+  addressToCredential,
+  deriveStreamPayrollScripts,
+  hasBundledBlueprint,
+  StreamParams,
+} from "hackaton-cardano-2026-off-chain";
+
+/** Provisional product brand name — kept in one place for effortless renaming. */
+export const APP_NAME = "ChronoStream";
+
+export type SupportedNetwork = "preprod" | "preview" | "mainnet";
+
+const rawNetwork = (
+  import.meta.env.CARDANO_NETWORK ??
+  import.meta.env.VITE_CARDANO_NETWORK ??
+  "preprod"
+).trim();
+
+export const NETWORK: SupportedNetwork =
+  rawNetwork === "preview" || rawNetwork === "mainnet" ? rawNetwork : "preprod";
+
+export const NETWORK_ID: 0 | 1 = NETWORK === "mainnet" ? 1 : 0;
+
+/** Default preprod treasury address (overridable via root `.env`). */
+export const TREASURY_ADDRESS = (
+  import.meta.env.TREASURY_ADDRESS ??
+  import.meta.env.VITE_TREASURY_ADDRESS ??
+  "addr_test1vz3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygq7y4z08"
+).trim();
+
+const parsedBps = Number(
+  import.meta.env.FEE_BPS ?? import.meta.env.VITE_FEE_BPS ?? "100",
+);
+export const FEE_BPS = Number.isFinite(parsedBps) && parsedBps >= 0 ? parsedBps : 100;
+
+export const DEMETER_API_KEY = (
+  import.meta.env.DEMETER_API_KEY ??
+  import.meta.env.VITE_DEMETER_API_KEY ??
+  ""
+).trim();
+
+export const BLOCKFROST_PROJECT_ID = (
+  import.meta.env.BLOCKFROST_PROJECT_ID ??
+  import.meta.env.VITE_BLOCKFROST_PROJECT_ID ??
+  ""
+).trim();
+
+export function hasProviderKey(): boolean {
+  return DEMETER_API_KEY.length > 0 || BLOCKFROST_PROJECT_ID.length > 0;
+}
+
+/** Build a Blockfrost-compatible provider from Demeter or Blockfrost key. */
+export function createBrowserProvider(): BlockfrostProvider | null {
+  if (DEMETER_API_KEY) {
+    const url = `https://${DEMETER_API_KEY}.cardano-${NETWORK}.blockfrost-m1.demeter.run/api/v0`;
+    return new BlockfrostProvider(url);
+  }
+  if (BLOCKFROST_PROJECT_ID) {
+    return new BlockfrostProvider(BLOCKFROST_PROJECT_ID);
+  }
+  return null;
+}
+
+export function getProtocolParams(): StreamParams {
+  return {
+    treasury: addressToCredential(TREASURY_ADDRESS),
+    feeBps: FEE_BPS,
+  };
+}
+
+export function getProtocolScripts() {
+  if (!hasBundledBlueprint()) return null;
+  return deriveStreamPayrollScripts(getProtocolParams(), NETWORK);
+}
+
+export function explorerTxUrl(txHash: string): string {
+  const host =
+    NETWORK === "mainnet"
+      ? "https://cardanoscan.io"
+      : `https://${NETWORK}.cardanoscan.io`;
+  return `${host}/transaction/${txHash}`;
+}
+
+export function explorerAddressUrl(address: string): string {
+  const host =
+    NETWORK === "mainnet"
+      ? "https://cardanoscan.io"
+      : `https://${NETWORK}.cardanoscan.io`;
+  return `${host}/address/${address}`;
+}
