@@ -33,7 +33,10 @@ export function StreamCard({
     role === "employer"
       ? streamAddressToBech32(datum.beneficiaryAddress, NETWORK_ID)
       : datum.employer.hash;
-  const canClaim = role === "beneficiary" && view.claimableAmount > 0n;
+  const isCancelling = item.frozenAtMs !== null;
+  const effectiveNowMs = item.frozenAtMs ?? nowMs;
+  const canClaim =
+    role === "beneficiary" && !isCancelling && view.claimableAmount > 0n;
 
   return (
     <article className="rounded-2xl border border-border bg-card p-5 transition-colors duration-200 hover:border-border/80">
@@ -43,8 +46,14 @@ export function StreamCard({
             <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-medium text-fg">
               {symbol}
             </span>
-            <span className="text-xs text-fg-muted">
-              {formatTimeRemaining(datum.endTime, nowMs)}
+            <span
+              className={`text-xs ${
+                isCancelling ? "font-medium text-danger" : "text-fg-muted"
+              }`}
+            >
+              {isCancelling
+                ? "Cancelling (clock paused)"
+                : formatTimeRemaining(datum.endTime, effectiveNowMs)}
             </span>
           </div>
           <p className="mt-2 font-mono text-xs text-fg-muted">
@@ -122,12 +131,18 @@ export function StreamCard({
         ) : (
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || isCancelling}
             onClick={() => void onAction(item)}
             className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-danger/40 bg-danger/10 px-4 py-2 text-xs font-semibold text-danger transition-colors duration-200 hover:bg-danger/20 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger"
           >
             <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{busy ? "Signing..." : "Cancel Stream"}</span>
+            <span>
+              {busy
+                ? "Signing..."
+                : isCancelling
+                  ? "Cancelling..."
+                  : "Cancel Stream"}
+            </span>
           </button>
         )}
       </div>

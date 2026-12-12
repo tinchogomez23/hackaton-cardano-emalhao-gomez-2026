@@ -9,6 +9,7 @@ import {
   Shield,
   Timer,
   Wallet,
+  X,
 } from "lucide-react";
 import {
   CreateStreamInput,
@@ -32,7 +33,7 @@ import {
   NETWORK_ID,
   TREASURY_ADDRESS,
 } from "./config";
-import { truncateMiddle } from "./format";
+import { assetLabel, formatAmount, truncateMiddle } from "./format";
 import { LiveStreamItem, useStreams } from "./hooks/useStreams";
 import { useWallet } from "./hooks/useWallet";
 
@@ -94,13 +95,23 @@ export function App() {
     });
   }, [provider, walletState.wallet]);
 
-  const { outgoing, incoming, nowMs, error, refresh, markStreamClosed } =
-    useStreams(
-      provider,
-      scripts?.scriptAddress ?? null,
-      scripts?.policyId ?? null,
-      walletState.address,
-    );
+  const {
+    outgoing,
+    incoming,
+    cancelledIncoming,
+    nowMs,
+    error,
+    refresh,
+    freezeStream,
+    unfreezeStream,
+    markStreamClosed,
+    dismissCancelledAlert,
+  } = useStreams(
+    provider,
+    scripts?.scriptAddress ?? null,
+    scripts?.policyId ?? null,
+    walletState.address,
+  );
 
   const handleTabChange = (nextTab: Tab) => {
     setTab(nextTab);
@@ -136,6 +147,9 @@ export function App() {
       } catch {
         // Not indexed yet — keep polling
       }
+    }
+    if (opts?.closedStreamId) {
+      unfreezeStream(opts.closedStreamId);
     }
     await refresh();
   };
@@ -192,19 +206,21 @@ export function App() {
 
   const handleCancel = async (item: LiveStreamItem) => {
     if (!contract) return;
+    const streamId = item.view.datum.streamId;
     setBusyId(item.view.txHash);
     setNotice(null);
     try {
       const tx = await contract.cancelStream(item.utxo);
       await tx.sign();
       await tx.submit();
+      freezeStream(streamId);
       setNotice({
         kind: "pending",
         message: "Cancel submitted — confirming on Cardano (~20s)...",
         txHash: tx.txHash,
       });
       void waitForConfirmation(tx.txHash, "Stream cancelled on-chain!", {
-        closedStreamId: item.view.datum.streamId,
+        closedStreamId: streamId,
       });
     } catch (err) {
       setNotice({
@@ -243,13 +259,59 @@ export function App() {
         )}
 
         {/* Wallet / tx status notices */}
-        {(walletState.error || error || notice) && (
+        {(walletState.error ||
+          error ||
+          notice ||
+          cancelledIncoming.length > 0) && (
           <div className="mb-6 space-y-2">
             {(walletState.error || error) && (
               <div className="rounded-xl border border-danger/40 bg-danger/10 p-4 text-sm text-danger">
                 {walletState.error ?? error}
               </div>
             )}
+            {cancelledIncoming.map((alert) => {
+              const isAda = alert.assetPolicy === "";
+              const symbol = assetLabel(alert.assetPolicy, alert.assetName);
+              return (
+                <div
+                  key={alert.streamId}
+                  role="status"
+                  className="flex items-start justify-between gap-3 rounded-xl border border-primary/50 bg-primary/10 p-4 text-sm text-fg"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle
+                      className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+                      aria-hidden="true"
+                    />
+                    <div>
+                      <p className="font-semibold text-primary">
+                        Payment stream cancelled by employer
+                      </p>
+                      <p className="mt-0.5 text-xs text-fg-muted">
+                        Your employer (
+                        <span className="font-mono text-fg">
+                          {truncateMiddle(alert.employerHash, 10, 6)}
+                        </span>
+                        ) cancelled the{" "}
+                        <span className="font-mono text-fg">
+                          {formatAmount(alert.totalAmount, isAda)} {symbol}
+                        </span>{" "}
+                        stream. Any accrued balance up to cancellation was
+                        automatically sent to your wallet.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => dismissCancelledAlert(alert.streamId)}
+                    aria-label="Dismiss cancellation notice"
+                    className="cursor-pointer rounded-md p-1 text-fg-muted transition-colors hover:bg-bg/50 hover:text-fg"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              );
+            })}
             {notice && (
               <div
                 className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-4 text-sm ${
