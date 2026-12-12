@@ -294,13 +294,16 @@ export function useStreams(
     [rawStreams, frozenAtById, nowMs],
   );
 
-  const { outgoing, incoming } = useMemo(() => {
+  const { outgoing, incoming } = useMemo<{
+    outgoing: LiveStreamItem[];
+    incoming: LiveStreamItem[];
+  }>(() => {
     if (!walletAddress) return { outgoing: [], incoming: [] };
     try {
       const cred = addressToCredential(walletAddress);
       return {
-        outgoing: filterByEmployer(liveStreams, cred),
-        incoming: filterByBeneficiary(liveStreams, cred),
+        outgoing: filterByEmployer(liveStreams, cred) as LiveStreamItem[],
+        incoming: filterByBeneficiary(liveStreams, cred) as LiveStreamItem[],
       };
     } catch {
       return { outgoing: [], incoming: [] };
