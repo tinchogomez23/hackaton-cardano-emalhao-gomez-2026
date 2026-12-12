@@ -48,7 +48,9 @@ const TOKEN_OUTPUT_MIN_LOVELACE = 2_000_000n;
 
 /** Default validity window margins relative to the chain's consensus tip time. */
 const DEFAULT_VALIDITY_BACK_MS = 30_000;
-const DEFAULT_VALIDITY_FORWARD_MS = 180_000;
+const DEFAULT_VALIDITY_FORWARD_MS = 120_000;
+/** Tighter upper-bound margin for Cancel so short-duration streams split accurately. */
+export const CANCEL_VALIDITY_FORWARD_MS = 60_000;
 
 type TxPartEntry = Extract<
   Parameters<TxBuilder["build"]>[0],
@@ -308,7 +310,7 @@ export class StreamPayrollContract {
     // Ceil `until` to whole seconds so slot conversion never drifts `upper_bound` later.
     const fromMs = Math.floor((nowMs - backMs) / 1000) * 1000;
     const untilMs =
-      Math.ceil((nowMs + DEFAULT_VALIDITY_FORWARD_MS) / 1000) * 1000;
+      Math.ceil((nowMs + CANCEL_VALIDITY_FORWARD_MS) / 1000) * 1000;
 
     const vested = vestedQuantity(
       datum.totalAmount,

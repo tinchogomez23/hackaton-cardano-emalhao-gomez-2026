@@ -3,6 +3,7 @@ import type { BlockfrostProvider, UTxO } from "@meshsdk/core";
 import {
   addressToCredential,
   assetUnit,
+  CANCEL_VALIDITY_FORWARD_MS,
   computeStreamView,
   fetchActiveStreams,
   filterByBeneficiary,
@@ -84,6 +85,53 @@ async function fetchChainTipMs(
 }
 
 /**
+ * Look up the exact on-chain payout and refund from the closing/cancel tx of a
+ * receipt NFT (`policyId + streamId`), falling back to null if unavailable.
+ */
+async function fetchExactCloseSplit(
+  provider: BlockfrostProvider,
+  policyId: string,
+  datum: StreamDatum,
+): Promise<{ payout: bigint; refund: bigint } | null> {
+  try {
+    const receiptUnit = policyId + datum.streamId;
+    const txs = (await provider.get(
+      `assets/${receiptUnit}/transactions?order=desc&count=1`,
+    )) as { tx_hash?: string }[];
+    const closeTxHash = txs?.[0]?.tx_hash;
+    if (!closeTxHash) return null;
+
+    const utxos = await provider.fetchUTxOs(closeTxHash);
+    const unit = assetUnit(datum.assetPolicy, datum.assetName);
+    let payout = 0n;
+    let refund = 0n;
+
+    for (const u of utxos) {
+      try {
+        const cred = addressToCredential(u.output.address);
+        const qty = utxoAssetQuantity(u, unit);
+        if (
+          cred.type === datum.beneficiaryAddress.payment.type &&
+          cred.hash === datum.beneficiaryAddress.payment.hash
+        ) {
+          payout += qty;
+        } else if (
+          cred.type === datum.employer.type &&
+          cred.hash === datum.employer.hash
+        ) {
+          refund += qty;
+        }
+      } catch {
+        // Ignore non-standard outputs
+      }
+    }
+    return { payout, refund };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Queries authenticated streams from chain on a 10s interval (paused when the
  * tab is hidden), aligns the UI clock to Cardano's consensus tip time so both
  * employer and beneficiary see identical numbers, and emits bidirectional
@@ -107,6 +155,7 @@ export function useStreams(
   const missingRef = useRef<Map<string, MissingEntry>>(new Map());
   const closedIdsRef = useRef<Set<string>>(new Set());
   const clockOffsetRef = useRef(0);
+  const lastTipMsRef = useRef(0);
   const walletAddressRef = useRef<string | null>(walletAddress);
 
   useEffect(() => {
@@ -161,12 +210,14 @@ export function useStreams(
       ]);
 
       const wallNow = Date.now();
-      if (tipMs !== null) {
-        // Anchor local UI clock to consensus chain time so both machines match.
+      if (tipMs !== null && tipMs > lastTipMsRef.current) {
+        // Only recalibrate when a newer Cardano block arrives, so polling the
+        // same ~20s block never pulls the UI clock backward.
+        lastTipMsRef.current = tipMs;
         clockOffsetRef.current = tipMs - wallNow;
       }
       const syncedNow = wallNow + clockOffsetRef.current;
-      setNowMs(syncedNow);
+      setNowMs((prevNow) => Math.max(prevNow, syncedNow));
 
       const fetchedById = new Map<string, RawStream>();
       for (const item of active) {
@@ -292,6 +343,12 @@ export function useStreams(
               d.employer.type === cred.type && d.employer.hash === cred.hash;
 
             if (isBeneficiary) {
+              const exact = await fetchExactCloseSplit(provider, policyId, d);
+              const fallbackView = computeStreamView(
+                item.utxo,
+                d,
+                syncedNow + CANCEL_VALIDITY_FORWARD_MS,
+              );
               newAlerts.push({
                 id: `cancel:${d.streamId}`,
                 kind: "cancelled",
@@ -300,9 +357,9 @@ export function useStreams(
                 assetPolicy: d.assetPolicy,
                 assetName: d.assetName,
                 totalAmount: d.totalAmount,
-                payoutAmount: viewAtClose.claimableAmount,
+                payoutAmount: exact?.payout ?? fallbackView.claimableAmount,
                 previouslyClaimed: viewAtClose.claimedAmount,
-                employerRefund: viewAtClose.unvestedAmount,
+                employerRefund: exact?.refund ?? fallbackView.unvestedAmount,
                 detectedAtMs: syncedNow,
               });
             } else if (isEmployer) {
@@ -369,7 +426,10 @@ export function useStreams(
   useEffect(() => {
     if (!hasTickingStream) return;
     const id = window.setInterval(
-      () => setNowMs(Date.now() + clockOffsetRef.current),
+      () =>
+        setNowMs((prevNow) =>
+          Math.max(prevNow, Date.now() + clockOffsetRef.current),
+        ),
       1000,
     );
     return () => window.clearInterval(id);
