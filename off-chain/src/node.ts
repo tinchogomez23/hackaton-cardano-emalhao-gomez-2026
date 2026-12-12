@@ -48,7 +48,7 @@ export type EnvResult =
  * Local devnet (`INDEXER_URL`) takes precedence over Demeter (`DEMETER_API_KEY`).
  */
 export function loadEnv(
-  envFiles = ["../.env", ".env.local", ".env"],
+  envFiles = ["../.env.local", "../.env", ".env.local", ".env"],
 ): EnvResult {
   for (const path of envFiles) {
     if (existsSync(path)) loadDotenv({ path, override: false });

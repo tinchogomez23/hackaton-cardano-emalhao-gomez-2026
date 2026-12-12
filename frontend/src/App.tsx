@@ -157,7 +157,7 @@ export function App() {
               <p className="font-semibold">Preprod provider key not configured</p>
               <p className="mt-0.5 text-fg-muted">
                 Copy <code className="font-mono text-fg">.env.example</code> to{" "}
-                <code className="font-mono text-fg">.env</code> and set{" "}
+                <code className="font-mono text-fg">.env.local</code> and set{" "}
                 <code className="font-mono text-fg">DEMETER_API_KEY</code> or{" "}
                 <code className="font-mono text-fg">BLOCKFROST_PROJECT_ID</code>{" "}
                 for <code className="font-mono text-fg">{NETWORK}</code>, then
