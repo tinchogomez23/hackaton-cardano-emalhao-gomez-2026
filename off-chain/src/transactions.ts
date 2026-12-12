@@ -48,9 +48,9 @@ import {
 /** Minimum lovelace attached to native-token outputs (covers min-UTxO safely). */
 const TOKEN_OUTPUT_MIN_LOVELACE = 2_000_000n;
 
-/** Default validity window margin in milliseconds. */
-const DEFAULT_VALIDITY_BACK_MS = 10_000;
-const DEFAULT_VALIDITY_FORWARD_MS = 120_000;
+/** Default validity window margins relative to the chain's consensus tip time. */
+const DEFAULT_VALIDITY_BACK_MS = 30_000;
+const DEFAULT_VALIDITY_FORWARD_MS = 180_000;
 
 type TxPartEntry = Extract<
   Parameters<TxBuilder["build"]>[0],
@@ -97,6 +97,30 @@ export class StreamPayrollContract {
       provider: input.provider,
     });
     this.scripts = deriveStreamPayrollScripts(input.params, input.network);
+  }
+
+  /**
+   * Read the chain's latest consensus block timestamp (POSIX ms) from the
+   * provider instead of trusting the client's local wall clock.
+   */
+  private async resolveChainTimeMs(): Promise<number> {
+    const maybeGet = (
+      this.provider as unknown as {
+        get?: (path: string) => Promise<{ time?: number }>;
+      }
+    ).get;
+    if (typeof maybeGet === "function") {
+      try {
+        const block = await maybeGet.call(this.provider, "blocks/latest");
+        const timeSec = Number(block?.time);
+        if (Number.isFinite(timeSec) && timeSec > 0) {
+          return timeSec * 1000;
+        }
+      } catch {
+        // Fall through to local clock only if the tip endpoint is unavailable.
+      }
+    }
+    return Date.now();
   }
 
   /**
@@ -187,15 +211,16 @@ export class StreamPayrollContract {
    */
   claimStream = async (
     streamUtxo: UTxO,
-    options?: { nowMs?: number },
+    options?: { nowMs?: number; validityBackMs?: number },
   ): Promise<BuiltTx> => {
     const parsed = parseAuthenticatedStream(streamUtxo, this.scripts.policyId);
     if (!parsed) throw new Error("UTxO is not an authenticated stream");
 
     const { datum } = parsed;
-    const nowMs = options?.nowMs ?? Date.now();
+    const nowMs = options?.nowMs ?? (await this.resolveChainTimeMs());
+    const backMs = options?.validityBackMs ?? DEFAULT_VALIDITY_BACK_MS;
     // Floor to whole seconds so slot conversion never drifts `lower_bound` earlier.
-    const fromMs = Math.floor((nowMs - DEFAULT_VALIDITY_BACK_MS) / 1000) * 1000;
+    const fromMs = Math.floor((nowMs - backMs) / 1000) * 1000;
     const untilMs =
       Math.ceil((nowMs + DEFAULT_VALIDITY_FORWARD_MS) / 1000) * 1000;
 
@@ -269,6 +294,7 @@ export class StreamPayrollContract {
     streamUtxo: UTxO,
     options?: {
       nowMs?: number;
+      validityBackMs?: number;
       /** Explicit beneficiary bech32 address (defaults to enterprise address from datum). */
       beneficiaryAddress?: string;
     },
@@ -277,9 +303,10 @@ export class StreamPayrollContract {
     if (!parsed) throw new Error("UTxO is not an authenticated stream");
 
     const { datum } = parsed;
-    const nowMs = options?.nowMs ?? Date.now();
+    const nowMs = options?.nowMs ?? (await this.resolveChainTimeMs());
+    const backMs = options?.validityBackMs ?? DEFAULT_VALIDITY_BACK_MS;
     // Ceil `until` to whole seconds so slot conversion never drifts `upper_bound` later.
-    const fromMs = Math.floor((nowMs - DEFAULT_VALIDITY_BACK_MS) / 1000) * 1000;
+    const fromMs = Math.floor((nowMs - backMs) / 1000) * 1000;
     const untilMs =
       Math.ceil((nowMs + DEFAULT_VALIDITY_FORWARD_MS) / 1000) * 1000;
 

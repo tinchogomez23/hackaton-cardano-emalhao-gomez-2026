@@ -177,6 +177,7 @@ async function devnetNowMs(provider: YaciProvider): Promise<number> {
       const claimNow = await devnetNowMs(provider);
       const partialTx = await beneficiaryContract.claimStream(created!.utxo, {
         nowMs: claimNow,
+        validityBackMs: 10_000,
       });
       await partialTx.sign();
       await partialTx.submit();
@@ -199,6 +200,7 @@ async function devnetNowMs(provider: YaciProvider): Promise<number> {
       const finalNow = await devnetNowMs(provider);
       const finalTx = await beneficiaryContract.claimStream(continued!.utxo, {
         nowMs: finalNow,
+        validityBackMs: 10_000,
       });
       await finalTx.sign();
       await finalTx.submit();
