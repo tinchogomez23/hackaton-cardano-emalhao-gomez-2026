@@ -5,40 +5,6 @@ import { APP_NAME, NETWORK } from "../config";
 import { truncateMiddle } from "../format";
 import type { WalletState } from "../hooks/useWallet";
 
-/** Custom geometric timepiece + flow-arc mark (sharp Swiss aesthetic). */
-function BrandMark() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      className="h-5 w-5"
-      aria-hidden="true"
-    >
-      {/* Chamfered octagonal dial frame */}
-      <polygon
-        points="7,2 17,2 22,7 22,17 17,22 7,22 2,17 2,7"
-        stroke="currentColor"
-        strokeWidth="1.5"
-      />
-      {/* Precision quarter ticks */}
-      <path
-        d="M12 4.5V6M12 18V19.5M4.5 12H6M18 12H19.5"
-        stroke="currentColor"
-        strokeWidth="1.25"
-        opacity="0.55"
-      />
-      {/* Stream-flow hands (12 -> center -> 4 o'clock) */}
-      <path
-        d="M12 7.5V12L15.5 14"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="square"
-      />
-      <rect x="11.25" y="11.25" width="1.5" height="1.5" fill="currentColor" />
-    </svg>
-  );
-}
-
 type HeaderProps = {
   walletState: WalletState;
 };
@@ -58,8 +24,13 @@ export function Header({ walletState }: HeaderProps) {
     <header className="sticky top-0 z-30 border-b border-border bg-bg/95 backdrop-blur-sm">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center border border-primary/50 bg-primary/10 text-primary">
-            <BrandMark />
+          <div className="flex h-8 w-8 items-center justify-center overflow-hidden border border-primary/50 bg-black">
+            <img
+              src="/logo.jpg"
+              alt=""
+              className="h-full w-full object-cover"
+              aria-hidden="true"
+            />
           </div>
           <span className="font-display text-base font-semibold tracking-tight text-fg">
             {APP_NAME}

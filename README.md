@@ -4,7 +4,7 @@ Continuous on-chain payroll and linear vesting protocol on Cardano — built for
 
 An employer deposits a contract budget once (in `ADA` or any Cardano native asset such as `USDM` / `tUSDM`), and funds unlock linearly every second for the beneficiary. Contributors can withdraw accrued wages at any time (`Claim`), and if an engagement ends early, the employer can terminate the stream with an atomic, fair split down to the second (`Cancel`). A configurable protocol fee (default **1%**, `100 bps`) is enforced on-chain at stream creation and routed directly to the protocol treasury.
 
-See [`spec/stream_payroll.md`](spec/stream_payroll.md) for the complete protocol specification.
+See [`spec/stream_payroll.md`](spec/stream_payroll.md) for the complete protocol specification and [`SECURITY.md`](SECURITY.md) for the threat model and audit-level attack rejection matrix.
 
 ---
 
@@ -41,9 +41,10 @@ hackaton-cardano-emalhao-gomez-2026/
 ├── Justfile                    # Top-level orchestration (build / test / frontend / clean)
 ├── .env / .env.example         # Shared connection seam & preprod provider template
 ├── spec/                       # Protocol specification (stream_payroll.md)
+├── SECURITY.md                 # Threat model & 27 verified on-chain attack rejections
 ├── on-chain/                   # Aiken Plutus V3 validator composing contracts-library-aiken
 │   ├── validators/stream_payroll.ak
-│   └── lib/stream_payroll/     # types, utils, mint, spend, and 35 unit/exploit tests
+│   └── lib/stream_payroll/     # types, utils, mint, spend, and 38 unit/exploit tests
 ├── blueprint/                  # CIP-57 Plutus blueprint (plutus.json)
 ├── off-chain/                  # Browser-safe MeshJS v2 TypeScript SDK + E2E tests
 ├── devnet/                     # Local Yaci DevKit for self-contained E2E integration tests
@@ -71,7 +72,7 @@ hackaton-cardano-emalhao-gomez-2026/
 
 ```bash
 just build    # Compiles Aiken blueprint, MeshJS SDK, and Vite frontend
-just test     # Runs 35 Aiken tests + 5 MeshJS unit tests + 2 Yaci DevKit E2E tests
+just test     # Runs 38 Aiken tests + 5 MeshJS unit tests + 2 Yaci DevKit E2E tests
 just clean    # Removes all build artifacts
 ```
 
@@ -96,6 +97,6 @@ just clean    # Removes all build artifacts
 
 ## Test Coverage
 
-- **On-chain (`on-chain/lib/stream_payroll/*.test.ak`, `just test-on-chain`):** 35 tests covering ADA and native token (`tUSDM`) creation, ceiling fee rounding (dust attack), fee underpayment, invalid schedules, double minting, reference script injection, over-withdrawal by 1 unit, datum tampering, stake credential hijacking, receipt NFT theft, infinite clock bounds, partial/final claims, fair-split cancellations, double-satisfaction rejection, and Smart Wallet (`Script` credential withdraw-0) authorization.
+- **On-chain (`on-chain/lib/stream_payroll/*.test.ak`, `just test-on-chain`):** 38 tests (11 positive/boundary + 27 concrete attack rejections — see [`SECURITY.md`](SECURITY.md)) covering ADA and native token (`tUSDM`) creation, ceiling fee rounding (dust attack), fee underpayment, invalid schedules, double minting, reference script injection, over-withdrawal by 1 unit, datum tampering, stake credential hijacking/stripping, receipt NFT theft, infinite clock bounds, partial/final claims, fair-split cancellations, double-satisfaction rejection, and Smart Wallet (`Script` credential withdraw-0) authorization.
 - **Off-chain unit (`off-chain/src/contract.test.ts`, `just test-off-chain`):** 5 tests covering fee ceiling math, linear vesting boundaries, deterministic `streamId` derivation, Plutus CBOR datum round-trip, and blueprint script derivation.
 - **Devnet E2E (`off-chain/src/contract.integration.test.ts`, `just test-integration`):** 2 full end-to-end tests on an ephemeral local Yaci DevKit node verifying (1) stream creation + 1% treasury fee + partial claim + final claim/burn, and (2) mid-stream fair cancellation split.
