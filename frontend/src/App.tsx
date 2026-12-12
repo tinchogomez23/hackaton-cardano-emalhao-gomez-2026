@@ -13,6 +13,7 @@ import {
 import {
   CreateStreamInput,
   StreamPayrollContract,
+  utxoAssetQuantity,
 } from "hackaton-cardano-2026-off-chain";
 
 import { CreateStreamForm } from "./components/CreateStreamForm";
@@ -93,25 +94,41 @@ export function App() {
     });
   }, [provider, walletState.wallet]);
 
-  const { outgoing, incoming, nowMs, error, refresh } = useStreams(
-    provider,
-    scripts?.scriptAddress ?? null,
-    scripts?.policyId ?? null,
-    walletState.address,
-  );
+  const { outgoing, incoming, nowMs, error, refresh, markStreamClosed } =
+    useStreams(
+      provider,
+      scripts?.scriptAddress ?? null,
+      scripts?.policyId ?? null,
+      walletState.address,
+    );
 
   const handleTabChange = (nextTab: Tab) => {
     setTab(nextTab);
     void refresh();
   };
 
-  const waitForConfirmation = async (txHash: string, confirmedMsg: string) => {
+  const waitForConfirmation = async (
+    txHash: string,
+    confirmedMsg: string,
+    opts?: { closedStreamId?: string; checkClosedStreamId?: string },
+  ) => {
     if (!provider) return;
     for (let i = 0; i < 25; i++) {
       await new Promise((r) => window.setTimeout(r, 4000));
       try {
         const utxos = await provider.fetchUTxOs(txHash);
         if (utxos.length > 0) {
+          if (opts?.closedStreamId) {
+            markStreamClosed(opts.closedStreamId);
+          } else if (opts?.checkClosedStreamId && scripts?.policyId) {
+            const receiptUnit = scripts.policyId + opts.checkClosedStreamId;
+            const stillOpen = utxos.some(
+              (u) => utxoAssetQuantity(u, receiptUnit) === 1n,
+            );
+            if (!stillOpen) {
+              markStreamClosed(opts.checkClosedStreamId);
+            }
+          }
           setNotice({ kind: "success", message: confirmedMsg, txHash });
           await refresh();
           return;
@@ -160,7 +177,9 @@ export function App() {
         message: "Claim submitted — confirming on Cardano (~20s)...",
         txHash: tx.txHash,
       });
-      void waitForConfirmation(tx.txHash, "Claim confirmed on-chain!");
+      void waitForConfirmation(tx.txHash, "Claim confirmed on-chain!", {
+        checkClosedStreamId: item.view.datum.streamId,
+      });
     } catch (err) {
       setNotice({
         kind: "error",
@@ -184,7 +203,9 @@ export function App() {
         message: "Cancel submitted — confirming on Cardano (~20s)...",
         txHash: tx.txHash,
       });
-      void waitForConfirmation(tx.txHash, "Stream cancelled on-chain!");
+      void waitForConfirmation(tx.txHash, "Stream cancelled on-chain!", {
+        closedStreamId: item.view.datum.streamId,
+      });
     } catch (err) {
       setNotice({
         kind: "error",
