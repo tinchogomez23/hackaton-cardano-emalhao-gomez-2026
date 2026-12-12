@@ -93,12 +93,17 @@ export function App() {
     });
   }, [provider, walletState.wallet]);
 
-  const { outgoing, incoming, nowMs, loading, error, refresh } = useStreams(
+  const { outgoing, incoming, nowMs, error, refresh } = useStreams(
     provider,
     scripts?.scriptAddress ?? null,
     scripts?.policyId ?? null,
     walletState.address,
   );
+
+  const handleTabChange = (nextTab: Tab) => {
+    setTab(nextTab);
+    void refresh();
+  };
 
   const waitForConfirmation = async (txHash: string, confirmedMsg: string) => {
     if (!provider) return;
@@ -343,7 +348,7 @@ export function App() {
               <div className="inline-flex rounded-xl border border-border bg-card p-1">
                 <button
                   type="button"
-                  onClick={() => setTab("outgoing")}
+                  onClick={() => handleTabChange("outgoing")}
                   className={`inline-flex cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
                     tab === "outgoing"
                       ? "bg-primary text-[#0F172A]"
@@ -355,7 +360,7 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setTab("incoming")}
+                  onClick={() => handleTabChange("incoming")}
                   className={`inline-flex cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
                     tab === "incoming"
                       ? "bg-primary text-[#0F172A]"
@@ -366,19 +371,6 @@ export function App() {
                   <span>Incoming Streams ({incoming.length})</span>
                 </button>
               </div>
-
-              <button
-                type="button"
-                onClick={() => void refresh()}
-                disabled={loading}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-3.5 py-2 text-xs font-medium text-fg-muted transition-colors hover:border-primary/50 hover:text-fg"
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
-                  aria-hidden="true"
-                />
-                <span>Refresh Chain</span>
-              </button>
             </div>
 
             {tab === "outgoing" ? (

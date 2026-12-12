@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BlockfrostProvider, UTxO } from "@meshsdk/core";
 import {
   addressToCredential,
@@ -17,9 +17,12 @@ export type LiveStreamItem = {
 
 type RawStream = { utxo: UTxO; datum: StreamDatum };
 
+/** Automatic chain polling interval (ms). */
+const CHAIN_POLL_INTERVAL_MS = 4_000;
+
 /**
- * Queries authenticated streams from chain and recomputes live vesting views
- * every second in memory without hitting the indexer on every tick.
+ * Queries authenticated streams from chain every 4 seconds (and on demand,
+ * e.g. on tab switches) and recomputes live vesting views every second in memory.
  */
 export function useStreams(
   provider: BlockfrostProvider | null,
@@ -31,26 +34,34 @@ export function useStreams(
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const inFlightRef = useRef(false);
 
   const refresh = useCallback(async () => {
-    if (!provider || !scriptAddress || !policyId) return;
+    if (!provider || !scriptAddress || !policyId || inFlightRef.current) return;
+    inFlightRef.current = true;
     setLoading(true);
-    setError(null);
     try {
       const active = await fetchActiveStreams(provider, scriptAddress, policyId);
       setRawStreams(active.map((a) => ({ utxo: a.utxo, datum: a.view.datum })));
+      setError(null);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to load on-chain streams",
       );
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
     }
   }, [provider, scriptAddress, policyId]);
 
   useEffect(() => {
+    if (!walletAddress) return;
     void refresh();
-  }, [refresh]);
+    const id = window.setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, CHAIN_POLL_INTERVAL_MS);
+    return () => window.clearInterval(id);
+  }, [refresh, walletAddress]);
 
   useEffect(() => {
     if (rawStreams.length === 0) return;
