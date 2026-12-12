@@ -22,9 +22,9 @@ The multi-purpose `stream_payroll` Plutus V3 validator (`mint` + `spend`) is liv
 | Artifact | Value | Explorer |
 |---|---|---|
 | **Network** | `preprod` (Plutus V3) | — |
-| **Policy ID / Script Hash** | `0e7113bf57b7cd977e272d02d279a8cc7be8d6aa8452385ea8897510` | [View Policy](https://preprod.cardanoscan.io/tokenPolicy/0e7113bf57b7cd977e272d02d279a8cc7be8d6aa8452385ea8897510) |
-| **Script Address** | `addr_test1wq88zyal27mum9m7yuks95ne4rx8h6xk42z9ywz74zyh2yqjpq9wq` | [View Contract](https://preprod.cardanoscan.io/address/addr_test1wq88zyal27mum9m7yuks95ne4rx8h6xk42z9ywz74zyh2yqjpq9wq) |
-| **Treasury Address (1% fee)** | `addr_test1vqenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvc9myyf9` | [View Treasury](https://preprod.cardanoscan.io/address/addr_test1vqenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvc9myyf9) |
+| **Policy ID / Script Hash** | `791abfe61b326bfe6dcc344387823a9ae85a266ea21e3072c1f9597d` | [View Policy](https://preprod.cardanoscan.io/tokenPolicy/791abfe61b326bfe6dcc344387823a9ae85a266ea21e3072c1f9597d) |
+| **Script Address** | `addr_test1wpu340lxrvexhlndes6y8puz82dwsk3xd63puvrjc8u4jlgv9hc6e` | [View Contract](https://preprod.cardanoscan.io/address/addr_test1wpu340lxrvexhlndes6y8puz82dwsk3xd63puvrjc8u4jlgv9hc6e) |
+| **Treasury Address (1% fee)** | `addr_test1qpnaux5ypnpl6pnsat6gvday2kad78wyjjzp6czja0fz8jtazxf0y43cnk4f69ce83gwk9f7srqm8pp36uhgndum7d8sjzrtzt` | [View Treasury](https://preprod.cardanoscan.io/address/addr_test1qpnaux5ypnpl6pnsat6gvday2kad78wyjjzp6czja0fz8jtazxf0y43cnk4f69ce83gwk9f7srqm8pp36uhgndum7d8sjzrtzt) |
 
 ### Verified Preprod Transactions
 

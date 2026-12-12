@@ -1,5 +1,5 @@
 import { FormEvent, useMemo, useState } from "react";
-import { ArrowRight, Clock, ShieldCheck } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronUp, Clock, ShieldCheck } from "lucide-react";
 import {
   calculateFee,
   CreateStreamInput,
@@ -50,6 +50,20 @@ export function CreateStreamForm({
   const totalCost = parsedAmount ? parsedAmount + fee : 0n;
   const isAda = assetMode === "ada";
   const unitSymbol = isAda ? "tADA" : "tokens";
+  const numericDuration = Number(durationValue);
+  const canDecrementDuration =
+    Number.isFinite(numericDuration) && numericDuration > 1;
+
+  const stepDuration = (delta: number) => {
+    const base =
+      Number.isFinite(numericDuration) && numericDuration >= 1
+        ? Math.floor(numericDuration)
+        : 1;
+    setDurationValue(String(Math.max(1, base + delta)));
+  };
+
+  const inputClassName =
+    "w-full border border-border bg-surface px-3 py-2 font-mono text-xs text-fg placeholder:text-fg-muted/50 transition-all duration-200 hover:border-primary/60 hover:bg-muted/60 hover:shadow-[0_0_0_1px_rgba(229,169,59,0.18)] focus:border-primary focus:bg-muted/40 focus:shadow-[0_0_0_1px_rgba(229,169,59,0.35)] focus:outline-none";
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -117,7 +131,7 @@ export function CreateStreamForm({
               placeholder="addr_test1..."
               value={beneficiaryAddress}
               onChange={(e) => setBeneficiaryAddress(e.target.value)}
-              className="w-full border border-border bg-surface px-3 py-2 font-mono text-xs text-fg placeholder:text-fg-muted/50 focus:border-primary focus:outline-none"
+              className={inputClassName}
             />
           </div>
 
@@ -157,7 +171,7 @@ export function CreateStreamForm({
               required
               value={amountInput}
               onChange={(e) => setAmountInput(e.target.value)}
-              className="w-full border border-border bg-surface px-3 py-2 font-mono text-xs tabular-nums text-fg focus:border-primary focus:outline-none"
+              className={`${inputClassName} tabular-nums`}
             />
           </div>
 
@@ -176,7 +190,7 @@ export function CreateStreamForm({
                   placeholder="56 hex chars"
                   value={assetPolicy}
                   onChange={(e) => setAssetPolicy(e.target.value)}
-                  className="w-full border border-border bg-surface px-3 py-2 font-mono text-xs text-fg focus:border-primary focus:outline-none"
+                  className={inputClassName}
                 />
               </div>
               <div>
@@ -192,7 +206,7 @@ export function CreateStreamForm({
                   placeholder="e.g. 745553444d"
                   value={assetNameHex}
                   onChange={(e) => setAssetNameHex(e.target.value)}
-                  className="w-full border border-border bg-surface px-3 py-2 font-mono text-xs text-fg focus:border-primary focus:outline-none"
+                  className={inputClassName}
                 />
               </div>
             </>
@@ -207,16 +221,37 @@ export function CreateStreamForm({
               <span>Duration (starts immediately)</span>
             </label>
             <div className="flex gap-2">
-              <input
-                id="stream-duration"
-                type="number"
-                min="1"
-                step="1"
-                required
-                value={durationValue}
-                onChange={(e) => setDurationValue(e.target.value)}
-                className="w-28 border border-border bg-surface px-3 py-2 font-mono text-xs tabular-nums text-fg focus:border-primary focus:outline-none"
-              />
+              <div className="flex w-28 items-stretch border border-border bg-surface transition-all duration-200 hover:border-primary/60 hover:bg-muted/60 hover:shadow-[0_0_0_1px_rgba(229,169,59,0.18)] focus-within:border-primary focus-within:bg-muted/40 focus-within:shadow-[0_0_0_1px_rgba(229,169,59,0.35)]">
+                <input
+                  id="stream-duration"
+                  type="number"
+                  min="1"
+                  step="1"
+                  required
+                  value={durationValue}
+                  onChange={(e) => setDurationValue(e.target.value)}
+                  className="no-spinner w-full min-w-0 bg-transparent px-3 py-2 font-mono text-xs tabular-nums text-fg focus:outline-none"
+                />
+                <div className="flex w-7 shrink-0 flex-col border-l border-border">
+                  <button
+                    type="button"
+                    onClick={() => stepDuration(1)}
+                    aria-label="Increase duration"
+                    className="flex flex-1 cursor-pointer items-center justify-center border-b border-border text-fg-muted transition-colors duration-150 hover:bg-muted hover:text-primary active:bg-muted/80"
+                  >
+                    <ChevronUp className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => stepDuration(-1)}
+                    disabled={!canDecrementDuration}
+                    aria-label="Decrease duration"
+                    className="flex flex-1 cursor-pointer items-center justify-center text-fg-muted transition-colors duration-150 hover:bg-muted hover:text-primary active:bg-muted/80 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-fg-muted"
+                  >
+                    <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
               <div className="grid flex-1 grid-cols-3 border border-border bg-surface">
                 {(["minutes", "hours", "days"] as const).map((unit) => (
                   <button

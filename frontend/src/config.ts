@@ -26,7 +26,7 @@ export const NETWORK_ID: 0 | 1 = NETWORK === "mainnet" ? 1 : 0;
 export const TREASURY_ADDRESS = (
   import.meta.env.TREASURY_ADDRESS ??
   import.meta.env.VITE_TREASURY_ADDRESS ??
-  "addr_test1vqenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvc9myyf9"
+  "addr_test1qpnaux5ypnpl6pnsat6gvday2kad78wyjjzp6czja0fz8jtazxf0y43cnk4f69ce83gwk9f7srqm8pp36uhgndum7d8sjzrtzt"
 ).trim();
 
 const parsedBps = Number(

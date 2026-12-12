@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, ExternalLink } from "lucide-react";
 import { StreamPayrollContract } from "hackaton-cardano-2026-off-chain";
 
@@ -72,6 +72,32 @@ export function App() {
       markStreamClosed,
     });
 
+  const outgoingTabRef = useRef<HTMLButtonElement | null>(null);
+  const incomingTabRef = useRef<HTMLButtonElement | null>(null);
+  const [tabIndicator, setTabIndicator] = useState<{
+    left: number;
+    width: number;
+    ready: boolean;
+  }>({ left: 0, width: 0, ready: false });
+
+  useLayoutEffect(() => {
+    const activeEl =
+      tab === "outgoing" ? outgoingTabRef.current : incomingTabRef.current;
+    if (!activeEl) return;
+
+    const update = () => {
+      setTabIndicator({
+        left: activeEl.offsetLeft,
+        width: activeEl.offsetWidth,
+        ready: true,
+      });
+    };
+
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [tab, walletState.address, outgoing.length, incoming.length]);
+
   const handleTabChange = (nextTab: Tab) => {
     setTab(nextTab);
     void refresh();
@@ -94,31 +120,51 @@ export function App() {
           <HeroConnect walletState={walletState} />
         ) : (
           <div className="space-y-6">
-            <div className="flex items-center gap-6 border-b border-border">
+            <div
+              role="tablist"
+              aria-label="Stream views"
+              className="relative flex items-center gap-6 border-b border-border"
+            >
               <button
+                ref={outgoingTabRef}
                 type="button"
+                role="tab"
+                aria-selected={tab === "outgoing"}
                 onClick={() => handleTabChange("outgoing")}
-                className={`-mb-px inline-flex cursor-pointer items-center gap-2 border-b-2 pb-3 text-xs font-semibold uppercase tracking-wider transition-colors ${
+                className={`inline-flex cursor-pointer items-center gap-2 pb-3 text-xs font-semibold uppercase tracking-wider transition-colors duration-200 ${
                   tab === "outgoing"
-                    ? "border-primary text-primary"
-                    : "border-transparent text-fg-muted hover:text-fg"
+                    ? "text-primary"
+                    : "text-fg-muted hover:text-fg"
                 }`}
               >
                 <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                 <span>Outgoing Streams ({outgoing.length})</span>
               </button>
               <button
+                ref={incomingTabRef}
                 type="button"
+                role="tab"
+                aria-selected={tab === "incoming"}
                 onClick={() => handleTabChange("incoming")}
-                className={`-mb-px inline-flex cursor-pointer items-center gap-2 border-b-2 pb-3 text-xs font-semibold uppercase tracking-wider transition-colors ${
+                className={`inline-flex cursor-pointer items-center gap-2 pb-3 text-xs font-semibold uppercase tracking-wider transition-colors duration-200 ${
                   tab === "incoming"
-                    ? "border-primary text-primary"
-                    : "border-transparent text-fg-muted hover:text-fg"
+                    ? "text-primary"
+                    : "text-fg-muted hover:text-fg"
                 }`}
               >
                 <ArrowDownLeft className="h-4 w-4" aria-hidden="true" />
                 <span>Incoming Streams ({incoming.length})</span>
               </button>
+              {tabIndicator.ready && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -bottom-px left-0 h-0.5 bg-primary transition-[transform,width] duration-300 ease-out"
+                  style={{
+                    transform: `translateX(${tabIndicator.left}px)`,
+                    width: `${tabIndicator.width}px`,
+                  }}
+                />
+              )}
             </div>
 
             {tab === "outgoing" ? (
