@@ -34,11 +34,11 @@ test-integration:
     @just -f devnet/Justfile test
 
 # --- Frontend (React + Vite on preprod) ---
-build-frontend: build-off-chain
+build-frontend: build-on-chain build-off-chain
     @echo '{{BOLD + CYAN}}▶ frontend · building · Vite{{NORMAL}}'
     @just -f frontend/Justfile build
 
-frontend: build-off-chain
+frontend: build-on-chain build-off-chain
     @echo '{{BOLD + CYAN}}▶ frontend · starting dev server (preprod){{NORMAL}}'
     @just -f frontend/Justfile dev
 

@@ -38,8 +38,39 @@ import { useWallet } from "./hooks/useWallet";
 type Tab = "outgoing" | "incoming";
 
 type TxNotice =
+  | { kind: "pending"; message: string; txHash: string }
   | { kind: "success"; message: string; txHash: string }
   | { kind: "error"; message: string };
+
+/** Unwrap nested MeshJS / Blockfrost error causes so the real ledger reason is visible. */
+function formatTxError(err: unknown, fallback: string): string {
+  console.error("[StreamPayroll tx error]", err);
+  const parts: string[] = [];
+  let cur: unknown = err;
+  for (let depth = 0; depth < 5 && cur; depth++) {
+    if (cur instanceof Error) {
+      if (cur.message && !parts.includes(cur.message)) parts.push(cur.message);
+      const anyErr = cur as unknown as Record<string, unknown>;
+      if (typeof anyErr.details === "string") parts.push(anyErr.details);
+      if (typeof anyErr.data === "string") parts.push(anyErr.data);
+      cur = anyErr.cause;
+    } else if (typeof cur === "string") {
+      if (!parts.includes(cur)) parts.push(cur);
+      break;
+    } else if (typeof cur === "object") {
+      try {
+        const s = JSON.stringify(cur);
+        if (s && s !== "{}" && !parts.includes(s)) parts.push(s);
+      } catch {
+        // ignore
+      }
+      break;
+    } else {
+      break;
+    }
+  }
+  return parts.length > 0 ? parts.join(" — ") : fallback;
+}
 
 export function App() {
   const walletState = useWallet();
@@ -69,6 +100,24 @@ export function App() {
     walletState.address,
   );
 
+  const waitForConfirmation = async (txHash: string, confirmedMsg: string) => {
+    if (!provider) return;
+    for (let i = 0; i < 25; i++) {
+      await new Promise((r) => window.setTimeout(r, 4000));
+      try {
+        const utxos = await provider.fetchUTxOs(txHash);
+        if (utxos.length > 0) {
+          setNotice({ kind: "success", message: confirmedMsg, txHash });
+          await refresh();
+          return;
+        }
+      } catch {
+        // Not indexed yet — keep polling
+      }
+    }
+    await refresh();
+  };
+
   const handleCreate = async (input: CreateStreamInput) => {
     if (!contract) return;
     setBusyId("create");
@@ -78,15 +127,15 @@ export function App() {
       await tx.sign();
       await tx.submit();
       setNotice({
-        kind: "success",
-        message: "Stream created and submitted to Cardano.",
+        kind: "pending",
+        message: "Stream submitted — confirming on Cardano (~20s)...",
         txHash: tx.txHash,
       });
-      window.setTimeout(() => void refresh(), 5000);
+      void waitForConfirmation(tx.txHash, "Stream confirmed on-chain!");
     } catch (err) {
       setNotice({
         kind: "error",
-        message: err instanceof Error ? err.message : "Create stream failed",
+        message: formatTxError(err, "Create stream failed"),
       });
     } finally {
       setBusyId(null);
@@ -102,15 +151,15 @@ export function App() {
       await tx.sign();
       await tx.submit();
       setNotice({
-        kind: "success",
-        message: "Claim transaction submitted.",
+        kind: "pending",
+        message: "Claim submitted — confirming on Cardano (~20s)...",
         txHash: tx.txHash,
       });
-      window.setTimeout(() => void refresh(), 5000);
+      void waitForConfirmation(tx.txHash, "Claim confirmed on-chain!");
     } catch (err) {
       setNotice({
         kind: "error",
-        message: err instanceof Error ? err.message : "Claim failed",
+        message: formatTxError(err, "Claim failed"),
       });
     } finally {
       setBusyId(null);
@@ -126,15 +175,15 @@ export function App() {
       await tx.sign();
       await tx.submit();
       setNotice({
-        kind: "success",
-        message: "Stream cancelled with fair split.",
+        kind: "pending",
+        message: "Cancel submitted — confirming on Cardano (~20s)...",
         txHash: tx.txHash,
       });
-      window.setTimeout(() => void refresh(), 5000);
+      void waitForConfirmation(tx.txHash, "Stream cancelled on-chain!");
     } catch (err) {
       setNotice({
         kind: "error",
-        message: err instanceof Error ? err.message : "Cancel failed",
+        message: formatTxError(err, "Cancel failed"),
       });
     } finally {
       setBusyId(null);
@@ -180,14 +229,23 @@ export function App() {
                 className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-4 text-sm ${
                   notice.kind === "success"
                     ? "border-success/40 bg-success/10 text-success"
-                    : "border-danger/40 bg-danger/10 text-danger"
+                    : notice.kind === "pending"
+                      ? "border-primary/40 bg-primary/10 text-primary"
+                      : "border-danger/40 bg-danger/10 text-danger"
                 }`}
               >
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <div className="flex items-center gap-2 break-all">
+                  {notice.kind === "pending" ? (
+                    <RefreshCw
+                      className="h-4 w-4 shrink-0 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  )}
                   <span>{notice.message}</span>
                 </div>
-                {notice.kind === "success" && (
+                {(notice.kind === "success" || notice.kind === "pending") && (
                   <a
                     href={explorerTxUrl(notice.txHash)}
                     target="_blank"
