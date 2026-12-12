@@ -12,17 +12,28 @@ import {
   mConStr1,
   mCredential,
   mOutputReference,
+  mPubKeyAddress,
+  mScriptAddress,
   outputReference,
+  pubKeyAddress,
   resolveDataHash,
+  scriptAddress,
+  serializeAddressObj,
 } from "@meshsdk/core";
 
 /** Basis-points denominator matching `on-chain/lib/stream_payroll/utils.ak`. */
 export const BPS_DENOMINATOR = 10_000n;
 
-/** Cardano payment credential (verification key or script hash). */
+/** Cardano payment or staking credential (verification key or script hash). */
 export type StreamCredential = {
   type: "key" | "script";
   hash: string;
+};
+
+/** Full Cardano address stored on-chain (payment credential + optional inline stake credential). */
+export type StreamAddress = {
+  payment: StreamCredential;
+  stake?: StreamCredential;
 };
 
 /** Compile-time parameters for the `stream_payroll` multi-purpose validator. */
@@ -37,7 +48,8 @@ export type StreamDatum = {
   /** 32-byte hex receipt NFT asset name (`blake2b_256(cbor.serialise(seed_utxo))`). */
   streamId: string;
   employer: StreamCredential;
-  beneficiary: StreamCredential;
+  /** Full beneficiary address (payment credential authorizes `Claim`; full address receives `Cancel` payouts). */
+  beneficiaryAddress: StreamAddress;
   /** Streamed asset policy ID ("" for ADA). */
   assetPolicy: string;
   /** Streamed asset name in hex ("" for ADA). */
@@ -93,6 +105,48 @@ export function addressToCredential(address: string): StreamCredential {
   throw new Error(`Address has no payment credential: ${address}`);
 }
 
+/** Parse a Cardano bech32 address into its payment + optional inline stake credentials. */
+export function addressToStreamAddress(address: string): StreamAddress {
+  const {
+    pubKeyHash,
+    scriptHash,
+    stakeCredentialHash,
+    stakeScriptCredentialHash,
+  } = deserializeAddress(address);
+
+  let payment: StreamCredential;
+  if (pubKeyHash) {
+    payment = { type: "key", hash: pubKeyHash };
+  } else if (scriptHash) {
+    payment = { type: "script", hash: scriptHash };
+  } else {
+    throw new Error(`Address has no payment credential: ${address}`);
+  }
+
+  let stake: StreamCredential | undefined;
+  if (stakeCredentialHash) {
+    stake = { type: "key", hash: stakeCredentialHash };
+  } else if (stakeScriptCredentialHash) {
+    stake = { type: "script", hash: stakeScriptCredentialHash };
+  }
+
+  return stake ? { payment, stake } : { payment };
+}
+
+/** Serialize a `StreamAddress` back to a Cardano bech32 address for `networkId`. */
+export function streamAddressToBech32(
+  addr: StreamAddress,
+  networkId: 0 | 1,
+): string {
+  const stakeHash = addr.stake?.hash;
+  const isScriptStake = addr.stake?.type === "script";
+  const addrObj =
+    addr.payment.type === "key"
+      ? pubKeyAddress(addr.payment.hash, stakeHash, isScriptStake)
+      : scriptAddress(addr.payment.hash, stakeHash, isScriptStake);
+  return serializeAddressObj(addrObj, networkId);
+}
+
 /**
  * Derive the 32-byte hex `streamId` matching Aiken's
  * `seed_utxo |> cbor.serialise |> blake2b_256`.
@@ -134,12 +188,20 @@ export function encodeStreamParamsJson(params: StreamParams) {
   ]);
 }
 
+function encodeStreamAddress(addr: StreamAddress) {
+  const stakeHash = addr.stake?.hash;
+  const isScriptStake = addr.stake?.type === "script";
+  return addr.payment.type === "key"
+    ? mPubKeyAddress(addr.payment.hash, stakeHash, isScriptStake)
+    : mScriptAddress(addr.payment.hash, stakeHash, isScriptStake);
+}
+
 /** Encode `StreamDatum` in Mesh data format for inline datums. */
 export function encodeStreamDatum(datum: StreamDatum) {
   return mConStr0([
     datum.streamId,
     mCredential(datum.employer.hash, datum.employer.type === "script"),
-    mCredential(datum.beneficiary.hash, datum.beneficiary.type === "script"),
+    encodeStreamAddress(datum.beneficiaryAddress),
     datum.assetPolicy,
     datum.assetName,
     datum.totalAmount,
@@ -179,6 +241,27 @@ function decodeCredential(raw: ConStr): StreamCredential {
   throw new Error(`Invalid Credential constructor: ${ctor}`);
 }
 
+function decodeStreamAddress(raw: ConStr): StreamAddress {
+  if (Number(raw.constructor) !== 0 || raw.fields.length !== 2) {
+    throw new Error("Invalid Address structure");
+  }
+  const payment = decodeCredential(raw.fields[0] as ConStr);
+  const stakeOpt = raw.fields[1] as ConStr;
+  const stakeOptCtor = Number(stakeOpt.constructor);
+  if (stakeOptCtor === 1) {
+    return { payment };
+  }
+  if (stakeOptCtor === 0 && stakeOpt.fields.length === 1) {
+    const stakeCred = stakeOpt.fields[0] as ConStr;
+    if (Number(stakeCred.constructor) === 0 && stakeCred.fields.length === 1) {
+      const stake = decodeCredential(stakeCred.fields[0] as ConStr);
+      return { payment, stake };
+    }
+    throw new Error("Unsupported non-inline StakeCredential in StreamDatum");
+  }
+  throw new Error(`Invalid Option<StakeCredential> constructor: ${stakeOptCtor}`);
+}
+
 /** Decode an inline Plutus CBOR datum hex string into a `StreamDatum`. */
 export function decodeStreamDatum(plutusDataCbor: string): StreamDatum {
   const parsed = deserializeDatum<ConStr>(plutusDataCbor);
@@ -188,7 +271,7 @@ export function decodeStreamDatum(plutusDataCbor: string): StreamDatum {
   const [
     streamId,
     employer,
-    beneficiary,
+    beneficiaryAddress,
     assetPolicy,
     assetName,
     totalAmount,
@@ -199,7 +282,7 @@ export function decodeStreamDatum(plutusDataCbor: string): StreamDatum {
   return {
     streamId: (streamId as BuiltinByteString).bytes,
     employer: decodeCredential(employer as ConStr),
-    beneficiary: decodeCredential(beneficiary as ConStr),
+    beneficiaryAddress: decodeStreamAddress(beneficiaryAddress as ConStr),
     assetPolicy: (assetPolicy as BuiltinByteString).bytes,
     assetName: (assetName as BuiltinByteString).bytes,
     totalAmount: BigInt((totalAmount as Integer).int),

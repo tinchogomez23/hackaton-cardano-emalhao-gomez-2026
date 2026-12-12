@@ -1,7 +1,7 @@
 //// On-chain data types for the continuous payroll & vesting protocol.
 //// See `spec/stream_payroll.md` §4.
 
-use cardano/address.{Credential}
+use cardano/address.{Address, Credential}
 use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{OutputReference}
 
@@ -20,8 +20,8 @@ pub type StreamDatum {
   stream_id: AssetName,
   /// Party that funded the stream and may execute `Cancel`.
   employer: Credential,
-  /// Party that accrues funds and may execute `Claim`.
-  beneficiary: Credential,
+  /// Full Cardano address of the party that accrues funds, may `Claim`, and receives `Cancel` payouts.
+  beneficiary_address: Address,
   /// Policy ID of the streamed asset (`#""` for ADA).
   asset_policy: PolicyId,
   /// Asset name of the streamed asset (`#""` for ADA).

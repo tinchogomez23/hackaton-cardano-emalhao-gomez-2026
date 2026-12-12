@@ -37,10 +37,10 @@ fn validate_claim(
   own_policy: PolicyId,
   tx: Transaction,
 ) -> Bool {
-  // 1. Authorized by beneficiary (key signature or withdraw-0 script).
+  // 1. Authorized by beneficiary's payment credential (key signature or withdraw-0 script).
   let authorized =
     authorization.is_authorized(
-      datum.beneficiary,
+      datum.beneficiary_address.payment_credential,
       tx.extra_signatories,
       tx.withdrawals,
     )
@@ -125,9 +125,9 @@ fn validate_cancel(
   let owed_to_beneficiary = current_balance - unvested
 
   let beneficiary_paid =
-    owed_to_beneficiary <= 0 || utils.paid_to_credential(
+    owed_to_beneficiary <= 0 || utils.paid_to_address(
       tx.outputs,
-      datum.beneficiary,
+      datum.beneficiary_address,
       datum.asset_policy,
       datum.asset_name,
     ) >= owed_to_beneficiary

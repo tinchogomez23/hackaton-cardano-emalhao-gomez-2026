@@ -1,6 +1,7 @@
 import { ArrowDownToLine, ExternalLink, XCircle } from "lucide-react";
+import { streamAddressToBech32 } from "hackaton-cardano-2026-off-chain";
 
-import { explorerTxUrl } from "../config";
+import { explorerTxUrl, NETWORK_ID } from "../config";
 import {
   assetLabel,
   formatAmount,
@@ -29,7 +30,9 @@ export function StreamCard({
   const isAda = datum.assetPolicy === "";
   const symbol = assetLabel(datum.assetPolicy, datum.assetName);
   const counterparty =
-    role === "employer" ? datum.beneficiary.hash : datum.employer.hash;
+    role === "employer"
+      ? streamAddressToBech32(datum.beneficiaryAddress, NETWORK_ID)
+      : datum.employer.hash;
   const canClaim = role === "beneficiary" && view.claimableAmount > 0n;
 
   return (

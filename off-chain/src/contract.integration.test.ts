@@ -266,9 +266,10 @@ async function devnetNowMs(provider: YaciProvider): Promise<number> {
       const benBefore = await totalLovelace(provider, beneficiary.address);
 
       const cancelNow = await devnetNowMs(provider);
+      // Do NOT pass beneficiaryAddress override: proves cancelStream automatically
+      // reconstructs the beneficiary's full Base Address (payment + stake) from datum.
       const cancelTx = await employerContract.cancelStream(created!.utxo, {
         nowMs: cancelNow,
-        beneficiaryAddress: beneficiary.address,
       });
       await cancelTx.sign();
       await cancelTx.submit();

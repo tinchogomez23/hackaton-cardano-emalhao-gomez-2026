@@ -77,11 +77,18 @@ pub fn cred_address(cred: Credential) -> Address {
   Address { payment_credential: cred, stake_credential: None }
 }
 
+pub fn beneficiary_address() -> Address {
+  Address {
+    payment_credential: VerificationKey(beneficiary_pkh),
+    stake_credential: Some(Inline(VerificationKey(stake_key_b))),
+  }
+}
+
 pub fn usdm_datum(total: Int, start: Int, end: Int) -> StreamDatum {
   StreamDatum {
     stream_id: utils.derive_stream_id(seed_ref_1),
     employer: VerificationKey(employer_pkh),
-    beneficiary: VerificationKey(beneficiary_pkh),
+    beneficiary_address: beneficiary_address(),
     asset_policy: usdm_policy,
     asset_name: usdm_name,
     total_amount: total,
@@ -94,7 +101,7 @@ pub fn ada_datum(total: Int, start: Int, end: Int) -> StreamDatum {
   StreamDatum {
     stream_id: utils.derive_stream_id(seed_ref_1),
     employer: VerificationKey(employer_pkh),
-    beneficiary: VerificationKey(beneficiary_pkh),
+    beneficiary_address: beneficiary_address(),
     asset_policy: assets.ada_policy_id,
     asset_name: assets.ada_asset_name,
     total_amount: total,
@@ -119,8 +126,8 @@ pub fn stream_value(
   }
 }
 
-pub fn payment_output(
-  recipient: Credential,
+pub fn payment_output_to_address(
+  recipient: Address,
   policy: PolicyId,
   name: AssetName,
   amount: Int,
@@ -133,11 +140,20 @@ pub fn payment_output(
         |> assets.merge(assets.from_asset(policy, name, amount))
     }
   Output {
-    address: cred_address(recipient),
+    address: recipient,
     value: val,
     datum: NoDatum,
     reference_script: None,
   }
+}
+
+pub fn payment_output(
+  recipient: Credential,
+  policy: PolicyId,
+  name: AssetName,
+  amount: Int,
+) -> Output {
+  payment_output_to_address(cred_address(recipient), policy, name, amount)
 }
 
 pub fn stream_output(datum: StreamDatum, balance: Int) -> Output {

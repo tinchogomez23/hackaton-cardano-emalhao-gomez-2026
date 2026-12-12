@@ -23,7 +23,7 @@ All roles are represented as Cardano `Credential` values and authorized via `con
 | Actor | Role | Capabilities |
 |---|---|---|
 | **Employer** | `employer: Credential` | Funds a stream (paying the principal + protocol fee) and may execute `Cancel` at any time. |
-| **Beneficiary** | `beneficiary: Credential` | May execute `Claim` at any time to withdraw accrued funds (partially or in full). |
+| **Beneficiary** | `beneficiary_address: Address` | May execute `Claim` at any time (authorized via `payment_credential`) to withdraw accrued funds (partially or in full), and receives `Cancel` payouts at this full address (preserving any stake credential). |
 | **Protocol Treasury** | `treasury: Credential` (validator parameter) | Receives the on-chain protocol fee (`fee_bps`) whenever a new stream is created. |
 
 ---
@@ -64,8 +64,8 @@ pub type StreamDatum {
   stream_id: AssetName,
   /// Party that funded the stream and may cancel it.
   employer: Credential,
-  /// Party that accrues and claims funds.
-  beneficiary: Credential,
+  /// Full Cardano address of the party that accrues funds, may `Claim`, and receives `Cancel` payouts.
+  beneficiary_address: Address,
   /// Policy ID of the streamed asset (#"" for ADA).
   asset_policy: PolicyId,
   /// Asset name of the streamed asset (#"" for ADA).
@@ -122,7 +122,7 @@ Uses `contracts_library/vesting/linear.vested_quantity(total_amount, start_time,
 1. **Burn only:** Every minted entry under `own_policy` must have a strictly negative quantity (`< 0`).
 
 #### `spend` — `Claim`
-1. **Authorization:** `is_authorized(datum.beneficiary, tx.extra_signatories, tx.withdrawals)` must be `True`.
+1. **Authorization:** `is_authorized(datum.beneficiary_address.payment_credential, tx.extra_signatories, tx.withdrawals)` must be `True`.
 2. **Receipt authenticity:** The spent UTxO must contain `(own_policy, datum.stream_id, 1)`.
 3. **Safe timestamp:** `tx.validity_range.lower_bound.bound_type` must be `Finite(now)`. Using the lower bound guarantees `now <= ledger_time`, so the beneficiary can never advance the clock to over-claim.
 4. **Remainder calculation:**
@@ -144,7 +144,7 @@ Uses `contracts_library/vesting/linear.vested_quantity(total_amount, start_time,
    - `unvested = datum.total_amount - vested`
    - `current_balance = quantity_of(own_input.value, datum.asset_policy, datum.asset_name)`
    - `owed_to_beneficiary = max(0, current_balance - unvested)`
-   - If `owed_to_beneficiary > 0`, the total quantity of `(datum.asset_policy, datum.asset_name)` paid to outputs with `address.payment_credential == datum.beneficiary` must be `>= owed_to_beneficiary`.
+   - If `owed_to_beneficiary > 0`, the total quantity of `(datum.asset_policy, datum.asset_name)` paid to outputs with `address == datum.beneficiary_address` must be `>= owed_to_beneficiary` (enforcing exact address equality so the beneficiary's stake credential cannot be stripped or hijacked).
 6. **Close & burn:** `(own_policy, datum.stream_id, -1)` must be burned in `tx.mint`.
 
 ---
@@ -163,10 +163,11 @@ Uses `contracts_library/vesting/linear.vested_quantity(total_amount, start_time,
 
 1. **No over-claiming:** A beneficiary can never withdraw more than `vested_quantity(..., lower_bound)`.
 2. **No underpayment on cancellation:** An employer can never pay less than `current_balance - (total_amount - vested_quantity(..., upper_bound))` when cancelling.
-3. **Immutable schedule:** Neither party can alter `start_time`, `end_time`, `total_amount`, `employer`, or `beneficiary` after creation.
+3. **Immutable schedule:** Neither party can alter `start_time`, `end_time`, `total_amount`, `employer`, or `beneficiary_address` after creation.
 4. **No fee bypass:** No authenticated stream (with receipt NFT) can be created without paying `fee_bps` to `treasury` and satisfying `start_time < end_time` and `total_amount > 0`.
 5. **No double-satisfaction:** Each `Cancel` spends at most one stream UTxO, ensuring the beneficiary payout cannot satisfy two cancellations simultaneously.
-6. **Strict role separation:** Only `beneficiary` may `Claim`; only `employer` may `Cancel`.
+6. **Strict role separation:** Only `beneficiary_address.payment_credential` may `Claim`; only `employer` may `Cancel`.
+7. **Full-address payout integrity:** `Cancel` enforces payout to the exact `datum.beneficiary_address` (both payment and stake credentials), ensuring funds credit the beneficiary's main wallet account and remain staked.
 
 ---
 

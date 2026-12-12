@@ -101,14 +101,14 @@ export function filterByEmployer(
   );
 }
 
-/** Filter streams by beneficiary credential. */
+/** Filter streams by beneficiary payment credential. */
 export function filterByBeneficiary(
   streams: { utxo: UTxO; view: StreamView }[],
   beneficiary: StreamCredential,
 ) {
   return streams.filter(
     ({ view }) =>
-      view.datum.beneficiary.type === beneficiary.type &&
-      view.datum.beneficiary.hash === beneficiary.hash,
+      view.datum.beneficiaryAddress.payment.type === beneficiary.type &&
+      view.datum.beneficiaryAddress.payment.hash === beneficiary.hash,
   );
 }

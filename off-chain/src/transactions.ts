@@ -6,9 +6,6 @@ import {
   mint,
   NetworkInput,
   output,
-  pubKeyAddress,
-  scriptAddress,
-  serializeAddressObj,
   spend,
   TxBuilder,
   TxWallet,
@@ -29,6 +26,7 @@ import {
 } from "./queries.js";
 import {
   addressToCredential,
+  addressToStreamAddress,
   assetUnit,
   calculateFee,
   CreateStreamInput,
@@ -38,7 +36,7 @@ import {
   encodeCloseStreamRedeemer,
   encodeCreateStreamRedeemer,
   encodeStreamDatum,
-  StreamCredential,
+  streamAddressToBech32,
   StreamDatum,
   StreamParams,
   StreamView,
@@ -152,7 +150,7 @@ export class StreamPayrollContract {
     const datum: StreamDatum = {
       streamId,
       employer: addressToCredential(employerAddress),
-      beneficiary: addressToCredential(input.beneficiaryAddress),
+      beneficiaryAddress: addressToStreamAddress(input.beneficiaryAddress),
       assetPolicy,
       assetName,
       totalAmount: input.totalAmount,
@@ -244,8 +242,10 @@ export class StreamPayrollContract {
       validity({ from: fromMs, until: untilMs }),
     ];
 
-    if (datum.beneficiary.type === "key") {
-      parts.push(guard.pubKey({ keyHash: datum.beneficiary.hash }));
+    if (datum.beneficiaryAddress.payment.type === "key") {
+      parts.push(
+        guard.pubKey({ keyHash: datum.beneficiaryAddress.payment.hash }),
+      );
     }
 
     if (requiredRemainder > 0n) {
@@ -295,7 +295,7 @@ export class StreamPayrollContract {
     options?: {
       nowMs?: number;
       validityBackMs?: number;
-      /** Explicit beneficiary bech32 address (defaults to enterprise address from datum). */
+      /** Explicit beneficiary bech32 address (defaults to full address stored in datum). */
       beneficiaryAddress?: string;
     },
   ): Promise<BuiltTx> => {
@@ -343,7 +343,7 @@ export class StreamPayrollContract {
     if (owed > 0n) {
       const beneficiaryAddr =
         options?.beneficiaryAddress ??
-        credentialToEnterpriseAddress(datum.beneficiary, this.networkId);
+        streamAddressToBech32(datum.beneficiaryAddress, this.networkId);
       const payoutValue: Record<string, bigint> =
         unit === "lovelace"
           ? {
@@ -391,15 +391,4 @@ export class StreamPayrollContract {
       this.scripts.policyId,
       asOfMs,
     );
-}
-
-function credentialToEnterpriseAddress(
-  cred: StreamCredential,
-  networkId: 0 | 1,
-): string {
-  const addrObj =
-    cred.type === "key"
-      ? pubKeyAddress(cred.hash)
-      : scriptAddress(cred.hash);
-  return serializeAddressObj(addrObj, networkId);
 }

@@ -7,10 +7,12 @@ import {
   hasBundledBlueprint,
 } from "./blueprint.js";
 import {
+  addressToStreamAddress,
   calculateFee,
   decodeStreamDatum,
   deriveStreamId,
   encodeStreamDatum,
+  streamAddressToBech32,
   StreamDatum,
   StreamParams,
   vestedQuantity,
@@ -58,11 +60,14 @@ describe("stream_payroll off-chain unit tests", () => {
     expect(id1).not.toBe(id2);
   });
 
-  it("round-trips StreamDatum through Plutus CBOR serialization", () => {
-    const datum: StreamDatum = {
+  it("round-trips StreamDatum through Plutus CBOR serialization (base & enterprise addresses)", () => {
+    const baseDatum: StreamDatum = {
       streamId: deriveStreamId("aa".repeat(32), 0),
       employer: { type: "key", hash: "11".repeat(28) },
-      beneficiary: { type: "script", hash: "22".repeat(28) },
+      beneficiaryAddress: {
+        payment: { type: "key", hash: "22".repeat(28) },
+        stake: { type: "key", hash: "66".repeat(28) },
+      },
       assetPolicy: "bb".repeat(28),
       assetName: "745553444d",
       totalAmount: 5_000_000n,
@@ -70,9 +75,33 @@ describe("stream_payroll off-chain unit tests", () => {
       endTime: 1_700_003_600_000,
     };
 
-    const cbor = serializeData(encodeStreamDatum(datum));
-    const decoded = decodeStreamDatum(cbor);
-    expect(decoded).toEqual(datum);
+    const baseCbor = serializeData(encodeStreamDatum(baseDatum));
+    expect(decodeStreamDatum(baseCbor)).toEqual(baseDatum);
+
+    // Reconstruct bech32 base address and parse back identically.
+    const bech32Base = streamAddressToBech32(baseDatum.beneficiaryAddress, 0);
+    expect(bech32Base.startsWith("addr_test1q")).toBe(true);
+    expect(addressToStreamAddress(bech32Base)).toEqual(
+      baseDatum.beneficiaryAddress,
+    );
+
+    const enterpriseDatum: StreamDatum = {
+      ...baseDatum,
+      beneficiaryAddress: {
+        payment: { type: "script", hash: "22".repeat(28) },
+      },
+    };
+    const entCbor = serializeData(encodeStreamDatum(enterpriseDatum));
+    expect(decodeStreamDatum(entCbor)).toEqual(enterpriseDatum);
+
+    const bech32Ent = streamAddressToBech32(
+      enterpriseDatum.beneficiaryAddress,
+      0,
+    );
+    expect(bech32Ent.startsWith("addr_test1w")).toBe(true);
+    expect(addressToStreamAddress(bech32Ent)).toEqual(
+      enterpriseDatum.beneficiaryAddress,
+    );
   });
 
   it.runIf(bundled)(

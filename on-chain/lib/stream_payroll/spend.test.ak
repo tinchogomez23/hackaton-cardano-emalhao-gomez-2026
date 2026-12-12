@@ -68,7 +68,10 @@ test claim_final_at_end_time_burns_receipt_and_succeeds() {
 test claim_with_script_credential_withdraw_zero_succeeds() {
   let smart_cred = Script(h.smart_wallet_hash)
   let datum =
-    StreamDatum { ..h.usdm_datum(1_000, 1_000, 2_000), beneficiary: smart_cred }
+    StreamDatum {
+      ..h.usdm_datum(1_000, 1_000, 2_000),
+      beneficiary_address: h.cred_address(smart_cred),
+    }
   let input =
     Input {
       output_reference: h.stream_utxo_ref,
@@ -313,8 +316,8 @@ test cancel_at_40_percent_fair_split_succeeds() {
       ..h.base_tx(interval.between(1_300, 1_400)),
       inputs: [input],
       outputs: [
-        h.payment_output(
-          VerificationKey(h.beneficiary_pkh),
+        h.payment_output_to_address(
+          h.beneficiary_address(),
           h.usdm_policy,
           h.usdm_name,
           400,
@@ -347,8 +350,8 @@ test cancel_after_partial_claim_pays_only_remaining_accrued() {
       ..h.base_tx(interval.between(1_450, 1_500)),
       inputs: [input],
       outputs: [
-        h.payment_output(
-          VerificationKey(h.beneficiary_pkh),
+        h.payment_output_to_address(
+          h.beneficiary_address(),
           h.usdm_policy,
           h.usdm_name,
           200,
@@ -379,8 +382,8 @@ test cancel_after_end_time_must_pay_100_percent_to_beneficiary() {
       ..h.base_tx(interval.between(2_100, 2_200)),
       inputs: [input],
       outputs: [
-        h.payment_output(
-          VerificationKey(h.beneficiary_pkh),
+        h.payment_output_to_address(
+          h.beneficiary_address(),
           h.usdm_policy,
           h.usdm_name,
           600,
@@ -393,8 +396,8 @@ test cancel_after_end_time_must_pay_100_percent_to_beneficiary() {
     Transaction {
       ..tx_fair,
       outputs: [
-        h.payment_output(
-          VerificationKey(h.beneficiary_pkh),
+        h.payment_output_to_address(
+          h.beneficiary_address(),
           h.usdm_policy,
           h.usdm_name,
           599,
@@ -424,8 +427,8 @@ test cancel_with_script_credential_withdraw_zero_succeeds() {
       ..h.base_tx(interval.between(1_300, 1_400)),
       inputs: [input],
       outputs: [
-        h.payment_output(
-          VerificationKey(h.beneficiary_pkh),
+        h.payment_output_to_address(
+          h.beneficiary_address(),
           h.usdm_policy,
           h.usdm_name,
           400,
@@ -456,8 +459,8 @@ test cancel_fails_when_underpaying_beneficiary_by_1() {
       ..h.base_tx(interval.between(1_300, 1_400)),
       inputs: [input],
       outputs: [
-        h.payment_output(
-          VerificationKey(h.beneficiary_pkh),
+        h.payment_output_to_address(
+          h.beneficiary_address(),
           h.usdm_policy,
           h.usdm_name,
           399,
@@ -496,8 +499,8 @@ test cancel_fails_on_double_satisfaction_two_script_inputs() {
       ..h.base_tx(interval.between(1_300, 1_400)),
       inputs: [input_1, input_2],
       outputs: [
-        h.payment_output(
-          VerificationKey(h.beneficiary_pkh),
+        h.payment_output_to_address(
+          h.beneficiary_address(),
           h.usdm_policy,
           h.usdm_name,
           400,
@@ -529,8 +532,8 @@ test cancel_fails_with_unbounded_upper_time() fail {
       ..h.base_tx(interval.entirely_after(1_300)),
       inputs: [input],
       outputs: [
-        h.payment_output(
-          VerificationKey(h.beneficiary_pkh),
+        h.payment_output_to_address(
+          h.beneficiary_address(),
           h.usdm_policy,
           h.usdm_name,
           400,
@@ -555,8 +558,8 @@ test cancel_fails_when_beneficiary_tries_to_cancel() {
       ..h.base_tx(interval.between(1_300, 1_400)),
       inputs: [input],
       outputs: [
-        h.payment_output(
-          VerificationKey(h.beneficiary_pkh),
+        h.payment_output_to_address(
+          h.beneficiary_address(),
           h.usdm_policy,
           h.usdm_name,
           400,
@@ -581,13 +584,117 @@ test cancel_fails_without_receipt_burn() {
       ..h.base_tx(interval.between(1_300, 1_400)),
       inputs: [input],
       outputs: [
+        h.payment_output_to_address(
+          h.beneficiary_address(),
+          h.usdm_policy,
+          h.usdm_name,
+          400,
+        ),
+      ],
+      extra_signatories: [h.employer_pkh],
+    }
+
+  !spend.validate_spend(datum, Cancel, h.stream_utxo_ref, tx)
+}
+
+test cancel_with_enterprise_beneficiary_address_succeeds() {
+  let ent_addr = h.cred_address(VerificationKey(h.beneficiary_pkh))
+  let datum =
+    StreamDatum {
+      ..h.usdm_datum(1_000, 1_000, 2_000),
+      beneficiary_address: ent_addr,
+    }
+  let input =
+    Input {
+      output_reference: h.stream_utxo_ref,
+      output: h.stream_output(datum, 1_000),
+    }
+  let tx =
+    Transaction {
+      ..h.base_tx(interval.between(1_300, 1_400)),
+      inputs: [input],
+      outputs: [
+        h.payment_output_to_address(ent_addr, h.usdm_policy, h.usdm_name, 400),
+        h.payment_output(
+          VerificationKey(h.employer_pkh),
+          h.usdm_policy,
+          h.usdm_name,
+          600,
+        ),
+      ],
+      mint: assets.from_asset(h.own_policy, datum.stream_id, -1),
+      extra_signatories: [h.employer_pkh],
+    }
+
+  spend.validate_spend(datum, Cancel, h.stream_utxo_ref, tx)
+}
+
+test cancel_fails_when_stripping_beneficiary_stake_credential() {
+  // Datum stores a full Base Address (with stake_key_b), but employer pays the
+  // enterprise address (stake_credential: None) instead — must be rejected.
+  let datum = h.usdm_datum(1_000, 1_000, 2_000)
+  let input =
+    Input {
+      output_reference: h.stream_utxo_ref,
+      output: h.stream_output(datum, 1_000),
+    }
+  let tx =
+    Transaction {
+      ..h.base_tx(interval.between(1_300, 1_400)),
+      inputs: [input],
+      outputs: [
         h.payment_output(
           VerificationKey(h.beneficiary_pkh),
           h.usdm_policy,
           h.usdm_name,
           400,
         ),
+        h.payment_output(
+          VerificationKey(h.employer_pkh),
+          h.usdm_policy,
+          h.usdm_name,
+          600,
+        ),
       ],
+      mint: assets.from_asset(h.own_policy, datum.stream_id, -1),
+      extra_signatories: [h.employer_pkh],
+    }
+
+  !spend.validate_spend(datum, Cancel, h.stream_utxo_ref, tx)
+}
+
+test cancel_fails_on_beneficiary_stake_credential_hijack() {
+  // Employer pays beneficiary's payment key paired with attacker's stake key — must be rejected.
+  let datum = h.usdm_datum(1_000, 1_000, 2_000)
+  let hijacked_addr =
+    Address {
+      payment_credential: VerificationKey(h.beneficiary_pkh),
+      stake_credential: Some(Inline(VerificationKey(h.stake_key_a))),
+    }
+  let input =
+    Input {
+      output_reference: h.stream_utxo_ref,
+      output: h.stream_output(datum, 1_000),
+    }
+  let tx =
+    Transaction {
+      ..h.base_tx(interval.between(1_300, 1_400)),
+      inputs: [input],
+      outputs: [
+        h.payment_output_to_address(
+          hijacked_addr,
+          h.usdm_policy,
+          h.usdm_name,
+          400,
+        ),
+        h.payment_output(
+          VerificationKey(h.employer_pkh),
+          h.usdm_policy,
+          h.usdm_name,
+          600,
+        ),
+      ],
+      mint: assets.from_asset(h.own_policy, datum.stream_id, -1),
       extra_signatories: [h.employer_pkh],
     }
 

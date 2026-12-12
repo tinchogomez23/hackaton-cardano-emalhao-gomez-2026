@@ -5,7 +5,7 @@ use aiken/cbor
 use aiken/collection/list
 use aiken/crypto.{blake2b_256}
 use aiken/interval.{Finite}
-use cardano/address.{Credential}
+use cardano/address.{Address, Credential}
 use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{Output, OutputReference, ValidityRange}
 
@@ -58,6 +58,27 @@ pub fn paid_to_credential(
     0,
     fn(output, acc) {
       if output.address.payment_credential == recipient {
+        acc + assets.quantity_of(output.value, policy, name)
+      } else {
+        acc
+      }
+    },
+  )
+}
+
+/// Sum the quantity of `(policy, name)` paid to any output whose full address
+/// (both payment and stake credentials) matches `recipient`.
+pub fn paid_to_address(
+  outputs: List<Output>,
+  recipient: Address,
+  policy: PolicyId,
+  name: AssetName,
+) -> Int {
+  list.foldl(
+    outputs,
+    0,
+    fn(output, acc) {
+      if output.address == recipient {
         acc + assets.quantity_of(output.value, policy, name)
       } else {
         acc
