@@ -8,7 +8,7 @@ See [`spec/stream_payroll.md`](spec/stream_payroll.md) for the complete protocol
 
 ---
 
-## Team
+## Team — Las Fuerzas del Cielo
 
 - **Lautaro Emalhao**
 - **Martín Gomez**
