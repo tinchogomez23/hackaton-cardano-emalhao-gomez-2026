@@ -19,40 +19,75 @@ export type LiveStreamItem = {
   frozenAtMs: number | null;
 };
 
-export type CancelledStreamAlert = {
-  streamId: string;
-  employerHash: string;
-  assetPolicy: string;
-  assetName: string;
-  totalAmount: bigint;
-  detectedAtMs: number;
-};
+export type StreamEventAlert =
+  | {
+      id: string;
+      kind: "cancelled";
+      streamId: string;
+      counterparty: string;
+      assetPolicy: string;
+      assetName: string;
+      totalAmount: bigint;
+      payoutAmount: bigint;
+      previouslyClaimed: bigint;
+      employerRefund: bigint;
+      detectedAtMs: number;
+    }
+  | {
+      id: string;
+      kind: "partial_claim";
+      streamId: string;
+      counterparty: string;
+      assetPolicy: string;
+      assetName: string;
+      claimedDelta: bigint;
+      remainingBalance: bigint;
+      detectedAtMs: number;
+    }
+  | {
+      id: string;
+      kind: "completed_claim";
+      streamId: string;
+      counterparty: string;
+      assetPolicy: string;
+      assetName: string;
+      finalPayout: bigint;
+      totalAmount: bigint;
+      detectedAtMs: number;
+    };
 
 type RawStream = { utxo: UTxO; datum: StreamDatum };
-
 type MissingEntry = { count: number; firstMissedAt: number };
 
-/** Automatic chain polling interval (ms). */
-const CHAIN_POLL_INTERVAL_MS = 4_000;
+/** Automatic chain polling interval (ms) — balanced for ~20s Cardano blocks & Demeter quota. */
+const CHAIN_POLL_INTERVAL_MS = 10_000;
 
-/**
- * Require a previously seen stream to be absent across at least 2 polls spanning
- * >= 3.5s before removing it from the UI. This prevents flicker caused by
- * load-balanced Blockfrost/Demeter replicas lagging 1 block behind or by
- * MeshJS's `BlockfrostProvider.fetchAddressUTxOs` returning `[]` on transient
- * HTTP errors (404/429/5xx).
- */
+/** Require a stream to be absent across 2 polls spanning >= 8s before treating it as closed. */
 const MISSING_POLLS_THRESHOLD = 2;
-const MISSING_GRACE_MS = 3_500;
+const MISSING_GRACE_MS = 8_000;
 
 function streamBalance(stream: RawStream): bigint {
   const unit = assetUnit(stream.datum.assetPolicy, stream.datum.assetName);
   return utxoAssetQuantity(stream.utxo, unit);
 }
 
+async function fetchChainTipMs(
+  provider: BlockfrostProvider,
+): Promise<number | null> {
+  try {
+    const block = await provider.get("blocks/latest");
+    const sec = Number(block?.time);
+    return Number.isFinite(sec) && sec > 0 ? sec * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Queries authenticated streams from chain every 4 seconds (and on demand,
- * e.g. on tab switches) and recomputes live vesting views every second in memory.
+ * Queries authenticated streams from chain on a 10s interval (paused when the
+ * tab is hidden), aligns the UI clock to Cardano's consensus tip time so both
+ * employer and beneficiary see identical numbers, and emits bidirectional
+ * alerts for partial claims, final claims, and cancellations.
  */
 export function useStreams(
   provider: BlockfrostProvider | null,
@@ -62,9 +97,7 @@ export function useStreams(
 ) {
   const [rawStreams, setRawStreams] = useState<RawStream[]>([]);
   const [frozenAtById, setFrozenAtById] = useState<Record<string, number>>({});
-  const [cancelledIncoming, setCancelledIncoming] = useState<
-    CancelledStreamAlert[]
-  >([]);
+  const [alerts, setAlerts] = useState<StreamEventAlert[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,21 +106,21 @@ export function useStreams(
   const rawStreamsRef = useRef<RawStream[]>([]);
   const missingRef = useRef<Map<string, MissingEntry>>(new Map());
   const closedIdsRef = useRef<Set<string>>(new Set());
+  const clockOffsetRef = useRef(0);
   const walletAddressRef = useRef<string | null>(walletAddress);
 
   useEffect(() => {
     walletAddressRef.current = walletAddress;
-    setCancelledIncoming([]);
+    setAlerts([]);
   }, [walletAddress]);
 
-  /** Freeze a stream's live clock/progress immediately (e.g. when Cancel is submitted). */
-  const freezeStream = useCallback((streamId: string, atMs: number = Date.now()) => {
+  const freezeStream = useCallback((streamId: string, atMs?: number) => {
+    const frozenTime = atMs ?? Date.now() + clockOffsetRef.current;
     setFrozenAtById((prev) =>
-      streamId in prev ? prev : { ...prev, [streamId]: atMs },
+      streamId in prev ? prev : { ...prev, [streamId]: frozenTime },
     );
   }, []);
 
-  /** Unfreeze a stream's clock (e.g. if a pending Cancel tx times out). */
   const unfreezeStream = useCallback((streamId: string) => {
     setFrozenAtById((prev) => {
       if (!(streamId in prev)) return prev;
@@ -97,18 +130,10 @@ export function useStreams(
     });
   }, []);
 
-  /** Dismiss a beneficiary cancellation notification banner. */
-  const dismissCancelledAlert = useCallback((streamId: string) => {
-    setCancelledIncoming((prev) =>
-      prev.filter((alert) => alert.streamId !== streamId),
-    );
+  const dismissAlert = useCallback((alertId: string) => {
+    setAlerts((prev) => prev.filter((a) => a.id !== alertId));
   }, []);
 
-  /**
-   * Immediately remove a stream whose close/cancel tx was confirmed on-chain,
-   * and ignore stale UTxOs for it if a lagging indexer replica returns it later.
-   * Safe permanently because `streamId` is one-shot unique per seed UTxO.
-   */
   const markStreamClosed = useCallback((streamId: string) => {
     closedIdsRef.current.add(streamId);
     missingRef.current.delete(streamId);
@@ -130,7 +155,19 @@ export function useStreams(
     inFlightRef.current = true;
     setLoading(true);
     try {
-      const active = await fetchActiveStreams(provider, scriptAddress, policyId);
+      const [active, tipMs] = await Promise.all([
+        fetchActiveStreams(provider, scriptAddress, policyId),
+        fetchChainTipMs(provider),
+      ]);
+
+      const wallNow = Date.now();
+      if (tipMs !== null) {
+        // Anchor local UI clock to consensus chain time so both machines match.
+        clockOffsetRef.current = tipMs - wallNow;
+      }
+      const syncedNow = wallNow + clockOffsetRef.current;
+      setNowMs(syncedNow);
+
       const fetchedById = new Map<string, RawStream>();
       for (const item of active) {
         const id = item.view.datum.streamId;
@@ -138,13 +175,12 @@ export function useStreams(
         fetchedById.set(id, { utxo: item.utxo, datum: item.view.datum });
       }
 
-      // Compute the merged list outside `setRawStreams` so React StrictMode's
-      // double-invoked state updaters never double-mutate `missingRef`.
-      const now = Date.now();
       const prev = rawStreamsRef.current;
       const next: RawStream[] = [];
       const seen = new Set<string>();
       const externallyClosed: RawStream[] = [];
+      const balanceDrops: { prev: RawStream; next: RawStream; delta: bigint }[] =
+        [];
 
       for (const existing of prev) {
         const id = existing.datum.streamId;
@@ -157,18 +193,28 @@ export function useStreams(
         if (incoming) {
           missingRef.current.delete(id);
           seen.add(id);
-          // Stream balance can only decrease on-chain (claims never add funds);
-          // ignore a stale pre-claim UTxO returned by a lagging replica.
-          const keepExisting =
-            streamBalance(incoming) > streamBalance(existing);
-          next.push(keepExisting ? existing : incoming);
+          const prevBal = streamBalance(existing);
+          const nextBal = streamBalance(incoming);
+          if (nextBal > prevBal) {
+            // Ignore stale pre-claim UTxO from a lagging replica.
+            next.push(existing);
+          } else {
+            if (nextBal < prevBal) {
+              balanceDrops.push({
+                prev: existing,
+                next: incoming,
+                delta: prevBal - nextBal,
+              });
+            }
+            next.push(incoming);
+          }
         } else {
           const miss = missingRef.current.get(id);
           const count = (miss?.count ?? 0) + 1;
-          const firstMissedAt = miss?.firstMissedAt ?? now;
+          const firstMissedAt = miss?.firstMissedAt ?? wallNow;
           if (
             count >= MISSING_POLLS_THRESHOLD &&
-            now - firstMissedAt >= MISSING_GRACE_MS
+            wallNow - firstMissedAt >= MISSING_GRACE_MS
           ) {
             missingRef.current.delete(id);
             closedIdsRef.current.add(id);
@@ -203,42 +249,88 @@ export function useStreams(
           }
           return changed ? copy : prevFrozen;
         });
+      }
 
-        // Notify the connected beneficiary when an incoming stream disappears
-        // on-chain without being closed by this user (i.e. cancelled by employer).
-        const currentWallet = walletAddressRef.current;
-        if (currentWallet) {
-          try {
-            const cred = addressToCredential(currentWallet);
-            const newAlerts: CancelledStreamAlert[] = externallyClosed
-              .filter(
-                (item) =>
-                  item.datum.beneficiaryAddress.payment.type === cred.type &&
-                  item.datum.beneficiaryAddress.payment.hash === cred.hash,
-              )
-              .map((item) => ({
-                streamId: item.datum.streamId,
-                employerHash: item.datum.employer.hash,
-                assetPolicy: item.datum.assetPolicy,
-                assetName: item.datum.assetName,
-                totalAmount: item.datum.totalAmount,
-                detectedAtMs: now,
-              }));
+      // Build bidirectional alerts for the connected wallet.
+      const currentWallet = walletAddressRef.current;
+      if (
+        currentWallet &&
+        (externallyClosed.length > 0 || balanceDrops.length > 0)
+      ) {
+        try {
+          const cred = addressToCredential(currentWallet);
+          const newAlerts: StreamEventAlert[] = [];
 
-            if (newAlerts.length > 0) {
-              setCancelledIncoming((prevAlerts) => {
-                const existingIds = new Set(prevAlerts.map((a) => a.streamId));
-                const deduped = newAlerts.filter(
-                  (a) => !existingIds.has(a.streamId),
-                );
-                return deduped.length > 0
-                  ? [...deduped, ...prevAlerts]
-                  : prevAlerts;
+          // 1. Notify employer when beneficiary makes a partial claim.
+          for (const drop of balanceDrops) {
+            const d = drop.next.datum;
+            const isEmployer =
+              d.employer.type === cred.type && d.employer.hash === cred.hash;
+            if (isEmployer) {
+              newAlerts.push({
+                id: `claim:${d.streamId}:${drop.next.utxo.input.txHash}`,
+                kind: "partial_claim",
+                streamId: d.streamId,
+                counterparty: d.beneficiaryAddress.payment.hash,
+                assetPolicy: d.assetPolicy,
+                assetName: d.assetName,
+                claimedDelta: drop.delta,
+                remainingBalance: streamBalance(drop.next),
+                detectedAtMs: syncedNow,
               });
             }
-          } catch {
-            // Ignore malformed wallet address
           }
+
+          // 2. Notify beneficiary on external cancellation, and employer on final claim.
+          for (const item of externallyClosed) {
+            const d = item.datum;
+            const viewAtClose = computeStreamView(item.utxo, d, syncedNow);
+            const isBeneficiary =
+              d.beneficiaryAddress.payment.type === cred.type &&
+              d.beneficiaryAddress.payment.hash === cred.hash;
+            const isEmployer =
+              d.employer.type === cred.type && d.employer.hash === cred.hash;
+
+            if (isBeneficiary) {
+              newAlerts.push({
+                id: `cancel:${d.streamId}`,
+                kind: "cancelled",
+                streamId: d.streamId,
+                counterparty: d.employer.hash,
+                assetPolicy: d.assetPolicy,
+                assetName: d.assetName,
+                totalAmount: d.totalAmount,
+                payoutAmount: viewAtClose.claimableAmount,
+                previouslyClaimed: viewAtClose.claimedAmount,
+                employerRefund: viewAtClose.unvestedAmount,
+                detectedAtMs: syncedNow,
+              });
+            } else if (isEmployer) {
+              newAlerts.push({
+                id: `complete:${d.streamId}`,
+                kind: "completed_claim",
+                streamId: d.streamId,
+                counterparty: d.beneficiaryAddress.payment.hash,
+                assetPolicy: d.assetPolicy,
+                assetName: d.assetName,
+                finalPayout: viewAtClose.currentBalance,
+                totalAmount: d.totalAmount,
+                detectedAtMs: syncedNow,
+              });
+            }
+          }
+
+          if (newAlerts.length > 0) {
+            setAlerts((prevAlerts) => {
+              const existingIds = new Set(prevAlerts.map((a) => a.id));
+              const deduped = newAlerts.filter((a) => !existingIds.has(a.id));
+              return deduped.length > 0
+                ? [...deduped, ...prevAlerts]
+                : prevAlerts;
+            });
+          }
+        } catch {
+          // Ignore malformed wallet address
         }
       }
 
@@ -276,7 +368,10 @@ export function useStreams(
 
   useEffect(() => {
     if (!hasTickingStream) return;
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    const id = window.setInterval(
+      () => setNowMs(Date.now() + clockOffsetRef.current),
+      1000,
+    );
     return () => window.clearInterval(id);
   }, [hasTickingStream]);
 
@@ -313,7 +408,7 @@ export function useStreams(
   return {
     outgoing,
     incoming,
-    cancelledIncoming,
+    alerts,
     nowMs,
     loading,
     error,
@@ -321,6 +416,6 @@ export function useStreams(
     freezeStream,
     unfreezeStream,
     markStreamClosed,
-    dismissCancelledAlert,
+    dismissAlert,
   };
 }

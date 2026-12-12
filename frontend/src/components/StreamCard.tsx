@@ -38,6 +38,15 @@ export function StreamCard({
   const canClaim =
     role === "beneficiary" && !isCancelling && view.claimableAmount > 0n;
 
+  const claimedPct =
+    datum.totalAmount > 0n
+      ? Math.min(
+          100,
+          Number((view.claimedAmount * 10_000n) / datum.totalAmount) / 100,
+        )
+      : 0;
+  const vestedPct = Math.min(100, Math.max(0, view.progressPct));
+
   return (
     <article className="rounded-2xl border border-border bg-card p-5 transition-colors duration-200 hover:border-border/80">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -57,7 +66,7 @@ export function StreamCard({
             </span>
           </div>
           <p className="mt-2 font-mono text-xs text-fg-muted">
-            {role === "employer" ? "To: " : "From: "}
+            {role === "employer" ? "To: " : "From key: "}
             <span className="text-fg">{truncateMiddle(counterparty, 12, 8)}</span>
           </p>
         </div>
@@ -73,7 +82,7 @@ export function StreamCard({
         </a>
       </div>
 
-      {/* Live progress bar */}
+      {/* Dual progress bar: claimed (green) inside vested (amber) */}
       <div className="mt-4">
         <div className="mb-1.5 flex items-baseline justify-between font-mono text-xs tabular-nums">
           <span className="text-fg-muted">
@@ -84,20 +93,32 @@ export function StreamCard({
             </strong>
           </span>
           <span className="font-semibold text-primary">
-            {view.progressPct.toFixed(1)}%
+            {vestedPct.toFixed(1)}%
           </span>
         </div>
-        <div className="h-2 w-full overflow-hidden rounded-full bg-bg">
+        <div className="relative h-2 w-full overflow-hidden rounded-full bg-bg">
           <div
-            className="h-full rounded-full bg-primary transition-[width] duration-300"
-            style={{ width: `${Math.min(100, Math.max(0, view.progressPct))}%` }}
+            className="absolute inset-y-0 left-0 rounded-full bg-primary transition-[width] duration-300"
+            style={{ width: `${vestedPct}%` }}
           />
+          {claimedPct > 0 && (
+            <div
+              className="absolute inset-y-0 left-0 rounded-full bg-success transition-[width] duration-300"
+              style={{ width: `${claimedPct}%` }}
+            />
+          )}
         </div>
       </div>
 
-      {/* Metrics + primary action */}
+      {/* Synced metrics (identical on employer & beneficiary views) + action */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-        <div className="flex gap-5 font-mono text-xs tabular-nums">
+        <div className="flex flex-wrap gap-5 font-mono text-xs tabular-nums">
+          <div>
+            <span className="block text-fg-muted">Claimed</span>
+            <span className="text-sm font-medium text-fg">
+              {formatAmount(view.claimedAmount, isAda)} {symbol}
+            </span>
+          </div>
           <div>
             <span className="block text-fg-muted">Claimable</span>
             <span className="text-sm font-semibold text-success">
