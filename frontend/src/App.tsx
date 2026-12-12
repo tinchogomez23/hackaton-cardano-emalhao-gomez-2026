@@ -94,14 +94,14 @@ export function App() {
           <HeroConnect walletState={walletState} />
         ) : (
           <div className="space-y-6">
-            <div className="inline-flex rounded-xl border border-border bg-card p-1">
+            <div className="flex items-center gap-6 border-b border-border">
               <button
                 type="button"
                 onClick={() => handleTabChange("outgoing")}
-                className={`inline-flex cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+                className={`-mb-px inline-flex cursor-pointer items-center gap-2 border-b-2 pb-3 text-xs font-semibold uppercase tracking-wider transition-colors ${
                   tab === "outgoing"
-                    ? "bg-primary text-[#0F172A]"
-                    : "text-fg-muted hover:text-fg"
+                    ? "border-primary text-primary"
+                    : "border-transparent text-fg-muted hover:text-fg"
                 }`}
               >
                 <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
@@ -110,10 +110,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => handleTabChange("incoming")}
-                className={`inline-flex cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+                className={`-mb-px inline-flex cursor-pointer items-center gap-2 border-b-2 pb-3 text-xs font-semibold uppercase tracking-wider transition-colors ${
                   tab === "incoming"
-                    ? "bg-primary text-[#0F172A]"
-                    : "text-fg-muted hover:text-fg"
+                    ? "border-primary text-primary"
+                    : "border-transparent text-fg-muted hover:text-fg"
                 }`}
               >
                 <ArrowDownLeft className="h-4 w-4" aria-hidden="true" />
@@ -130,12 +130,12 @@ export function App() {
                     onCreate={handleCreate}
                   />
                 </div>
-                <div className="space-y-4 lg:col-span-7">
-                  <h2 className="font-display text-base font-semibold text-fg">
+                <div className="space-y-3 lg:col-span-7">
+                  <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-fg-muted">
                     Active Outgoing Streams
                   </h2>
                   {outgoing.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-border bg-card/50 p-10 text-center text-sm text-fg-muted">
+                    <div className="border border-dashed border-border bg-card/50 p-10 text-center font-mono text-xs text-fg-muted">
                       No active outgoing streams yet. Create your first payment
                       stream on the left.
                     </div>
@@ -154,12 +154,12 @@ export function App() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-4">
-                <h2 className="font-display text-base font-semibold text-fg">
+              <div className="space-y-3">
+                <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-fg-muted">
                   Incoming Payment Streams
                 </h2>
                 {incoming.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-border bg-card/50 p-10 text-center text-sm text-fg-muted">
+                  <div className="border border-dashed border-border bg-card/50 p-10 text-center font-mono text-xs text-fg-muted">
                     No incoming streams found for your connected address yet.
                     Copy your address from the top bar and share it with your
                     employer.

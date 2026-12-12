@@ -37,16 +37,18 @@ export function StatusBanners({
   if (!hasAny) return null;
 
   return (
-    <div className="mb-6 space-y-2.5">
+    <div className="mb-6 space-y-2">
       {showMissingKey && (
-        <div className="flex items-start gap-3 rounded-xl border border-primary/40 bg-primary/10 p-4 text-sm text-fg">
+        <div className="flex items-start gap-3 border border-primary/40 border-l-2 border-l-primary bg-card p-4 text-sm text-fg">
           <AlertTriangle
-            className="mt-0.5 h-5 w-5 shrink-0 text-primary"
+            className="mt-0.5 h-4 w-4 shrink-0 text-primary"
             aria-hidden="true"
           />
           <div>
-            <p className="font-semibold">Preprod provider key not configured</p>
-            <p className="mt-0.5 text-fg-muted">
+            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-primary">
+              Preprod provider key not configured
+            </p>
+            <p className="mt-1 text-xs text-fg-muted">
               Copy <code className="font-mono text-fg">.env.example</code> to{" "}
               <code className="font-mono text-fg">.env.local</code> and set{" "}
               <code className="font-mono text-fg">DEMETER_API_KEY</code> for{" "}
@@ -58,7 +60,7 @@ export function StatusBanners({
       )}
 
       {(walletError || streamsError) && (
-        <div className="rounded-xl border border-danger/40 bg-danger/10 p-4 text-sm text-danger">
+        <div className="border border-danger/40 border-l-2 border-l-danger bg-card p-4 font-mono text-xs text-danger">
           {walletError ?? streamsError}
         </div>
       )}
@@ -72,7 +74,7 @@ export function StatusBanners({
             <div
               key={alert.id}
               role="status"
-              className="flex items-start justify-between gap-3 rounded-xl border border-primary/50 bg-primary/10 p-4 text-sm text-fg"
+              className="flex items-start justify-between gap-3 border border-border border-l-2 border-l-primary bg-card p-4 text-sm text-fg"
             >
               <div className="flex items-start gap-2.5">
                 <AlertTriangle
@@ -80,10 +82,10 @@ export function StatusBanners({
                   aria-hidden="true"
                 />
                 <div>
-                  <p className="font-semibold text-primary">
+                  <p className="font-mono text-xs font-semibold uppercase tracking-wider text-primary">
                     Stream cancelled by employer
                   </p>
-                  <p className="mt-0.5 text-xs text-fg-muted">
+                  <p className="mt-1 text-xs leading-relaxed text-fg-muted">
                     Employer{" "}
                     <span className="font-mono text-fg">
                       {truncateMiddle(alert.counterparty, 10, 6)}
@@ -94,7 +96,7 @@ export function StatusBanners({
                     </span>{" "}
                     stream. Final payout sent to your wallet:{" "}
                     <strong className="font-mono text-success">
-                      ~{formatAmount(alert.payoutAmount, isAda)} {symbol}
+                      {formatAmount(alert.payoutAmount, isAda)} {symbol}
                     </strong>
                     {alert.previouslyClaimed > 0n && (
                       <>
@@ -108,7 +110,7 @@ export function StatusBanners({
                     )}
                     . Unvested refund to employer:{" "}
                     <span className="font-mono text-fg">
-                      ~{formatAmount(alert.employerRefund, isAda)} {symbol}
+                      {formatAmount(alert.employerRefund, isAda)} {symbol}
                     </span>
                     .
                   </p>
@@ -118,7 +120,7 @@ export function StatusBanners({
                 type="button"
                 onClick={() => onDismissAlert(alert.id)}
                 aria-label="Dismiss alert"
-                className="cursor-pointer rounded-md p-1 text-fg-muted transition-colors hover:bg-bg/50 hover:text-fg"
+                className="cursor-pointer p-1 text-fg-muted transition-colors hover:text-fg"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -131,7 +133,7 @@ export function StatusBanners({
             <div
               key={alert.id}
               role="status"
-              className="flex items-start justify-between gap-3 rounded-xl border border-success/40 bg-success/10 p-4 text-sm text-fg"
+              className="flex items-start justify-between gap-3 border border-border border-l-2 border-l-success bg-card p-4 text-sm text-fg"
             >
               <div className="flex items-start gap-2.5">
                 <CheckCircle2
@@ -139,10 +141,10 @@ export function StatusBanners({
                   aria-hidden="true"
                 />
                 <div>
-                  <p className="font-semibold text-success">
+                  <p className="font-mono text-xs font-semibold uppercase tracking-wider text-success">
                     Beneficiary claimed funds
                   </p>
-                  <p className="mt-0.5 text-xs text-fg-muted">
+                  <p className="mt-1 text-xs text-fg-muted">
                     Beneficiary{" "}
                     <span className="font-mono text-fg">
                       {truncateMiddle(alert.counterparty, 10, 6)}
@@ -163,7 +165,7 @@ export function StatusBanners({
                 type="button"
                 onClick={() => onDismissAlert(alert.id)}
                 aria-label="Dismiss alert"
-                className="cursor-pointer rounded-md p-1 text-fg-muted transition-colors hover:bg-bg/50 hover:text-fg"
+                className="cursor-pointer p-1 text-fg-muted transition-colors hover:text-fg"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -175,7 +177,7 @@ export function StatusBanners({
           <div
             key={alert.id}
             role="status"
-            className="flex items-start justify-between gap-3 rounded-xl border border-success/40 bg-success/10 p-4 text-sm text-fg"
+            className="flex items-start justify-between gap-3 border border-border border-l-2 border-l-success bg-card p-4 text-sm text-fg"
           >
             <div className="flex items-start gap-2.5">
               <CheckCircle2
@@ -183,10 +185,10 @@ export function StatusBanners({
                 aria-hidden="true"
               />
               <div>
-                <p className="font-semibold text-success">
+                <p className="font-mono text-xs font-semibold uppercase tracking-wider text-success">
                   Stream completed &amp; fully claimed
                 </p>
-                <p className="mt-0.5 text-xs text-fg-muted">
+                <p className="mt-1 text-xs text-fg-muted">
                   Beneficiary{" "}
                   <span className="font-mono text-fg">
                     {truncateMiddle(alert.counterparty, 10, 6)}
@@ -207,7 +209,7 @@ export function StatusBanners({
               type="button"
               onClick={() => onDismissAlert(alert.id)}
               aria-label="Dismiss alert"
-              className="cursor-pointer rounded-md p-1 text-fg-muted transition-colors hover:bg-bg/50 hover:text-fg"
+              className="cursor-pointer p-1 text-fg-muted transition-colors hover:text-fg"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -217,22 +219,22 @@ export function StatusBanners({
 
       {notice && (
         <div
-          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-4 text-sm ${
+          className={`flex flex-wrap items-center justify-between gap-2 border border-border border-l-2 bg-card p-4 text-xs ${
             notice.kind === "success"
-              ? "border-success/40 bg-success/10 text-success"
+              ? "border-l-success text-success"
               : notice.kind === "pending"
-                ? "border-primary/40 bg-primary/10 text-primary"
-                : "border-danger/40 bg-danger/10 text-danger"
+                ? "border-l-primary text-primary"
+                : "border-l-danger text-danger"
           }`}
         >
-          <div className="flex items-center gap-2 break-all">
+          <div className="flex items-center gap-2 break-all font-mono">
             {notice.kind === "pending" ? (
               <RefreshCw
-                className="h-4 w-4 shrink-0 animate-spin"
+                className="h-3.5 w-3.5 shrink-0 animate-spin"
                 aria-hidden="true"
               />
             ) : (
-              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             )}
             <span>{notice.message}</span>
           </div>
@@ -241,9 +243,9 @@ export function StatusBanners({
               href={explorerTxUrl(notice.txHash)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 font-mono text-xs underline"
+              className="inline-flex items-center gap-1 font-mono text-xs underline underline-offset-4"
             >
-              <span>View on Cardanoscan</span>
+              <span>Cardanoscan</span>
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             </a>
           )}

@@ -5,17 +5,18 @@
   --font-sans: "Inter", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  --color-bg: #0f172a;
-  --color-surface: #1e2433;
-  --color-card: #222735;
-  --color-muted: #272f42;
-  --color-border: #334155;
-  --color-fg: #f8fafc;
-  --color-fg-muted: #94a3b8;
-  --color-primary: #f59e0b;
-  --color-primary-hover: #fbbf24;
+  --color-bg: #090b0e;
+  --color-surface: #0c0f14;
+  --color-card: #101318;
+  --color-muted: #161b23;
+  --color-border: #1e242e;
+  --color-border-strong: #2d3646;
+  --color-fg: #f1f5f9;
+  --color-fg-muted: #8b95a5;
+  --color-primary: #e5a93b;
+  --color-primary-hover: #f2be5c;
   --color-danger: #ef4444;
-  --color-success: #10b981;
+  --color-success: #22c55e;
 }
 
 @layer base {
