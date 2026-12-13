@@ -26,12 +26,6 @@ The multi-purpose `stream_payroll` Plutus V3 validator (`mint` + `spend`) is liv
 | **Script Address** | `addr_test1wpu340lxrvexhlndes6y8puz82dwsk3xd63puvrjc8u4jlgv9hc6e` | [View Contract](https://preprod.cardanoscan.io/address/addr_test1wpu340lxrvexhlndes6y8puz82dwsk3xd63puvrjc8u4jlgv9hc6e) |
 | **Treasury Address (1% fee)** | `addr_test1qpnaux5ypnpl6pnsat6gvday2kad78wyjjzp6czja0fz8jtazxf0y43cnk4f69ce83gwk9f7srqm8pp36uhgndum7d8sjzrtzt` | [View Treasury](https://preprod.cardanoscan.io/address/addr_test1qpnaux5ypnpl6pnsat6gvday2kad78wyjjzp6czja0fz8jtazxf0y43cnk4f69ce83gwk9f7srqm8pp36uhgndum7d8sjzrtzt) |
 
-### Verified Preprod Transactions
-
-- **Create Stream (principal lock + receipt NFT mint + 1% treasury fee):** [`962a2d5d...837c51e`](https://preprod.cardanoscan.io/transaction/962a2d5d6cc86e52b933baffce11b07181af0ebd996d905c5fa8ff1dd837c51e)
-- **Partial Claim (linear vested withdrawal + immutable continuation):** [`5cea1248...60167c`](https://preprod.cardanoscan.io/transaction/5cea1248d0321712cd6f4be0f2e3e8694208fb4328ebcff36980be984760167c)
-- **Fair Split Cancel (atomic accrued payout to beneficiary + unvested refund + receipt NFT burn):** [`dc4caaad...9bae5d7`](https://preprod.cardanoscan.io/transaction/dc4caaad3ba35cdab71ad6787adf38f6eedf7827def85ab26fe9d2e449bae5d7)
-
 ---
 
 ## Architecture & `ContractsLibrary` Composition
@@ -52,7 +46,7 @@ hackaton-cardano-emalhao-gomez-2026/
 ```
 
 - **On-chain composition:** Directly imports [`input-output-hk/contracts-library-aiken`](https://github.com/input-output-hk/contracts-library-aiken) (`v0.2.0`):
-  - `contracts_library/vesting/linear.vested_quantity` for audited linear vesting math with an immutable inline datum.
+  - `contracts_library/vesting/linear.vested_quantity` for standardized, formally verified (Lean 4) linear vesting math with an immutable inline datum.
   - `contracts_library/authorization.is_authorized` for pluggable `Credential` authorization (supports personal wallets, multisigs, Smart Wallets, and DAOs via withdraw-0).
 - **Security highlights:**
   - Symmetric ledger clock bounds (`Finite` `lower_bound` on `Claim`, `Finite` `upper_bound` on `Cancel`).

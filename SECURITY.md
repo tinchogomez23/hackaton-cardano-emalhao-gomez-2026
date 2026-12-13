@@ -2,7 +2,7 @@
 
 This document defines the threat model, security invariants, and line-by-line on-chain enforcement matrix for the **ChronoStream** continuous payroll & linear vesting protocol (`on-chain/validators/stream_payroll.ak`), compiled to **Plutus V3** with **Aiken v1.1.24**.
 
-The protocol directly composes audited primitives from [`input-output-hk/contracts-library-aiken`](https://github.com/input-output-hk/contracts-library-aiken) (`v0.2.0`):
+The protocol directly composes standardized, formally verified (Lean 4) primitives from [`input-output-hk/contracts-library-aiken`](https://github.com/input-output-hk/contracts-library-aiken) (`v0.2.0`):
 - `contracts_library/authorization.is_authorized` — pluggable `Credential` authorization supporting both `VerificationKey` signatures (`extra_signatories`) and `Script` credentials (`withdrawals`, withdraw-0 pattern for multisigs, Smart Wallets, and DAOs).
 - `contracts_library/vesting/linear.vested_quantity` — deterministic linear vesting calculation over an immutable inline datum.
 
